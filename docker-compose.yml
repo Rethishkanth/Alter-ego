@@ -1,0 +1,49 @@
+name: alterego
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: alterego-db
+    environment:
+      POSTGRES_USER: alterego
+      POSTGRES_DB: alterego
+      POSTGRES_HOST_AUTH_METHOD: trust      # local only; port bound to 127.0.0.1 (decision D17)
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - alterego_pgdata:/var/lib/postgresql/data
+      - ./docker/db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U alterego -d alterego"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  api:
+    profiles: ["full"]
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      AE_DATABASE_URL: postgresql+psycopg://alterego@db:5432/alterego
+      AE_OLLAMA_BASE_URL: http://host.docker.internal:11434
+      AE_MODELS_DIR: /models
+      AE_CORS_ORIGINS: '["http://127.0.0.1:3000"]'
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - "${AE_MODELS_DIR_HOST:-C:/dev/alterego/models}:/models:ro"
+    ports:
+      - "127.0.0.1:8000:8000"
+  web:
+    profiles: ["full"]
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: "http://127.0.0.1:8000"
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:3000:80"
+volumes:
+  alterego_pgdata:

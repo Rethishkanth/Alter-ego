@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Alter-ego">
+  <rect width="64" height="64" rx="16" fill="#0b0a24"/>
+  <circle cx="32" cy="28" r="14" fill="#ff4fa3"/>
+  <circle cx="26" cy="26" r="2.5" fill="#0b0a24"/>
+  <circle cx="38" cy="26" r="2.5" fill="#0b0a24"/>
+  <path d="M25 33 Q32 39 39 33" stroke="#0b0a24" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <path d="M10 58 Q10 44 32 44 Q54 44 54 58 Z" fill="#00e5ff"/>
+</svg>

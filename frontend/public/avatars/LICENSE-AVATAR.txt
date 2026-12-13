@@ -1,0 +1,3 @@
+twin.vrm is the "Blob" avatar (VRM 0.x), released under CC0 1.0 (public domain dedication, commercial use allowed).
+Source: https://vtubeme.com/media/free/cc0/blob/blob.vrm
+Replace this file with your own VRM (0.x or 1.0) at the same path to change the avatar.
