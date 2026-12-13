@@ -32,10 +32,22 @@ export default {
                     DEFAULT: "hsl(var(--accent))",
                     foreground: "hsl(var(--accent-foreground))",
                 },
+                electric: "hsl(var(--electric))",
+                highlight: "hsl(var(--highlight))",
+            },
+            borderRadius: {
+                lg: "var(--radius)",
+                md: "calc(var(--radius) - 2px)",
+                sm: "calc(var(--radius) - 4px)",
+            },
+            boxShadow: {
+                "glow-pink": "var(--shadow-glow-pink)",
+                "glow-cyan": "var(--shadow-glow-cyan)",
+            },
+            fontFamily: {
+                display: "var(--font-display)",
             },
             animation: {
-                "accordion-down": "accordion-down 0.2s ease-out",
-                "accordion-up": "accordion-up 0.2s ease-out",
                 "pulse-slow": "pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite",
             },
         },

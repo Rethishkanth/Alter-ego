@@ -1,28 +1,43 @@
 # User Guide: How to Meet Your Alter-Ego
 
-## Step 1: Get Your Data
-To communicate with your algorithmic self, you first need to feed it your history.
+Alter-ego runs entirely on your own computer. See the README for installation.
+
+## Step 1: Get your data
 
 1. Go to [Google Takeout](https://takeout.google.com/).
-2. Deselect all, then scroll down and select **YouTube and YouTube Music**.
+2. Deselect all, then select **YouTube and YouTube Music**.
 3. Click "All YouTube data included" and select **only** "history".
-4. Click "Next step" and then "Create export".
-5. Wait for the email (usually takes 5-10 minutes for smaller histories).
+4. Choose **JSON** as the format for the history.
+5. Create the export and wait for the email.
 6. Download the `takeout-....zip` file.
 
 ## Step 2: Upload
-1. Open the **Alter-Ego** app.
-2. Drag and drop your `.zip` file into the upload zone.
-3. The system will extract the `watch-history.json` file automatically.
+
+1. Open the app at `http://127.0.0.1:3000`.
+2. Drop the zip (or the `watch-history.json` file) into the upload zone.
+3. The file is checked first. If it is not a valid YouTube history (for example the HTML version, or an empty export), you get a clear error and nothing is changed.
 
 ## Step 3: Analysis
-The "Brain Building" process happens in stages:
-- **Ingestion**: Reading your videos.
-- **Sentiment**: analyzing if you watch happy, sad, or intense content.
-- **Clustering**: Finding your "Eras" (e.g., "The Sourdough Baking Phase", "The Minecraft Phase").
-- **Persona Generation**: Creating a personality that matches your viewing habits.
+
+The processing page shows progress while the app:
+
+- reads and cleans your history (ads, searches and duplicates are dropped);
+- creates embeddings for each unique video;
+- tags videos with a category and a mood, using the local model;
+- builds your overview statistics and a persona for the twin.
+
+Nothing leaves your machine. The first run can take a while if the language model has to load first.
 
 ## Step 4: Chat
-- **Voice**: Click the microphone icon to speak to your avatar. It will listen and reply verbally.
-- **Text**: Type questions like regular chat.
-- **Evidence**: The avatar will often cite specific videos you watched as proof of its claims!
+
+- **Text**: type a question. Counting and ranking questions are answered exactly from your data; "what did I watch about..." questions use search.
+- **Voice**: press the microphone to speak; the twin answers out loud and its mouth moves with the audio.
+- **Evidence**: answers list the videos they are based on and show how well-grounded they are (strong, weak, none, or exact). Use the thumbs to rate an answer.
+
+## Step 5: Wrapped
+
+Open the Wrapped page for your scorecard. Download it as a PNG to share.
+
+## Step 6: Delete your data
+
+Use "Delete my data" to remove your session and everything stored for it from the local database.

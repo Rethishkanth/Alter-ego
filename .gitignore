@@ -49,3 +49,11 @@ backend/temp/
 frontend/dist/
 *.db
 *.sqlite3
+
+# Alter-ego local-first additions
+backend/static/
+backend/.env.app
+backend/evals/reports/*.json
+
+# personal resume (contains contact details)
+docs/resume/

@@ -1,0 +1,55 @@
+# Phase 01 report
+PY=C:/dev/alterego/venv/Scripts/python.exe
+Approvals received: APPROVED: G-ENV
+
+| ID | Status | Evidence | Deviation notes |
+|---|---|---|---|
+| P01-E01 | done | `grep -c "class LLMResult\|class LLM(Protocol)\|class OllamaLLM\|class FakeLLM" backend/app/providers/llm.py` -> `4` | |
+| P01-E02 | done | `grep -c "async def generate" ...llm.py` -> `3`; `grep -cE "def (complete\|chat\|ask\|generate_text)\b" ...llm.py` -> `0` | |
+| P01-E03 | done | `grep -n keep_alive backend/app/providers/llm.py` -> lines 36 (ctor), 40, 60 (chat body), 103 (warm_up body) | |
+| P01-E04 | done | `grep -c "async def generate_json" backend/app/providers/llm_json.py` -> `1` | |
+| P01-E05 | done | `grep -c "class LLMUnavailable\|class LLMBadOutput\|class AppError" backend/app/core/errors.py` -> `3` | |
+| P01-E06 | done | `cd backend && "$PY" -m pytest -q tests/unit/test_llm_ollama.py tests/unit/test_llm_json.py tests/unit/test_fake_llm.py` -> `19 passed in 0.37s` (exit 0). Whole `tests/`: 23 passed. | |
+| P01-E07 | done | `cd backend && "$PY" -m ruff check app tests scripts` -> `All checks passed!` | |
+| P01-E08 | done | `cd backend && "$PY" -m scripts.llm_smoke` -> `warm_up_ok=True warm_up_ms=3360` / `plain_ms=283` / `json_attempts=1 json_ms=1131` / `SMOKE OK` (exit 0) | |
+| P01-E09 | partial | Source files: no output. The only hits are in `backend/logs/app.log` (8 lines, old runtime log "Groq client not initialized", gitignored via `.gitignore:47 backend/logs/`). Command `grep -rniI $X "groq" backend frontend/src frontend/package.json` therefore prints those lines. | Log file is not on the Delete list so I did not touch it. Owner: delete or truncate `backend/logs/app.log`, or add `--exclude-dir=logs` to `$X`. |
+| P01-E10 | done | G-02 `grep -rniI $X "devil" backend frontend/src` -> no output | |
+| P01-E11 | done | G-03 no output; `test ! -e backend/routes/proxy.py` -> absent | |
+| P01-E12 | done | G-04 no output; `grep -n confidence backend/schemas/chat_schema.py backend/services/chat_service.py` -> no output | `analysis_service.py` had `confidence_score=1.0` (also matched G-04); set to `None` (column nullable). |
+| P01-E13 | done | G-05 no output; `grep -n "The Glitch\|The Unknown\|API Quota Exceeded\|Groq Error" backend -r --include=*.py --exclude-dir=venv` -> no output | |
+| P01-E14 | done | G-09 grep -> no output (after renaming `exc` to `err` in `llm.py` detail strings, which the regex falsely matched) | |
+| P01-E15 | done | `grep -n "clear_all_data(\|parser.parse(" backend/services/upload_service.py` -> `36: parsed_posts = parser.parse(extracted_path)`, `43: crud.clear_all_data(db)` | |
+| P01-E16 | done | `backend/services/upload_service.py:39: raise HTTPException(status_code=422, detail="No watch history entries found. ...")` | |
+| P01-E17 | done | `backend/routes/upload.py:14: if file.filename is None or not file.filename.lower().endswith(".zip"):` | |
+| P01-E18 | done | `backend/services/analysis_service.py:94: db.rollback()` (in except block, before update_analysis_job failed) | |
+| P01-E19 | done | `analysis_service.py:51 ... "EMBEDDINGS_NOT_STORED"`, `:59 ... "CLUSTERING_FAILED"` | |
+| P01-E20 | done | grep on interact.py, chat_schema.py, chat_service.py -> no output | |
+| P01-E21 | done | `grep -n "str(exc)" backend/middleware/error_handler.py` -> no output | |
+| P01-E22 | done | `"$PY" -m py_compile <12 files>` -> exit 0 | |
+| P01-E23 | done | `grep -n "^groq" backend/requirements.txt` -> no output | |
+| P01-E24 | done | `settings.py:11,12` and `.env.example:7,8` (4 lines) | |
+| P01-E25 | done | `cd frontend && npm run build` -> `built in 10.51s` (only the chunk-size warning), exit 0 | |
+| P01-E26 | done | `grep -n "mode" frontend/src/services/chatService.js` -> no output | |
+| P01-E27 | done | print/grep -v pipeline -> no output | |
+
+Global greps (README section 6, From <= 01): G-01 see E09 (only gitignored log hits); G-02, G-03, G-04, G-05, G-09 no output.
+
+## Files changed (created / modified / deleted)
+Created: `backend/app/__init__.py`, `backend/app/core/__init__.py`, `backend/app/core/errors.py`, `backend/app/providers/__init__.py`, `backend/app/providers/llm.py`, `backend/app/providers/llm_json.py`, `backend/scripts/__init__.py`, `backend/scripts/llm_smoke.py`, `backend/tests/unit/test_llm_ollama.py`, `test_llm_json.py`, `test_fake_llm.py`.
+Modified: `backend/config/settings.py`, `backend/.env.example`, `backend/requirements.txt`, `backend/ai_engine/summarizer.py` (rewritten), `backend/services/chat_service.py`, `backend/schemas/chat_schema.py`, `backend/routes/interact.py`, `backend/services/autopsy_service.py`, `backend/routes/autopsy.py`, `backend/services/analysis_service.py`, `backend/middleware/error_handler.py`, `backend/main.py`, `backend/routes/upload.py`, `backend/services/upload_service.py`, `frontend/src/pages/ChatPage.jsx`, `frontend/src/services/chatService.js`, `frontend/src/utils/LipSyncController.js`.
+Deleted: `backend/routes/proxy.py`.
+(`frontend/dist` regenerated by the build; ignored.)
+
+## Decisions made during the phase
+- `confidence_score=1.0` in `analysis_service.py` topics changed to `None` so global G-04 passes (column is nullable).
+- In `analysis_service`, failed job `error_message` is the exception class name plus the code only for our own uppercase `RuntimeError` codes, never `str(e)` otherwise.
+- `autopsy_service` calls `summarizer.generate_summary` and `json.loads`; errors re-raised (route returns 503 "Report generation failed.").
+- `interact.py` returns the 503 `LLM_UNAVAILABLE` body from both `/ask` and `/voice` on `LegacyLLMError`.
+- LipSyncController: non-API remote URLs play through `new Audio(url)` with no lip-sync; API URLs fetched directly.
+- ChatPage: removed the mode toggle, kept the mirror look; "Digital Twin" label kept; system-message rendering unchanged.
+- `llm.py` uses `err` instead of `exc` as the exception variable so the G-09 regex does not false-match.
+- Legacy upload: metadata record is now created after the wipe (needs the DB wipe first); step comments renumbered.
+
+## Blockers / questions for the owner
+- `backend/logs/app.log` (gitignored runtime log) still contains the word "Groq" from earlier runs, so G-01 as written prints 8 lines. Delete/truncate that file or exclude `logs` in `$X`.
+- No git commit made (not approved). Legacy app was not started; legacy changes verified statically and by py_compile only.

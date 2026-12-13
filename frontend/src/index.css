@@ -2,28 +2,35 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Entertainment theme: one dark theme, deep indigo with hot pink and electric cyan accents.
+   Colours are "H S% L%" triples used as hsl(var(--name)). System fonts only (no remote assets). */
 @layer base {
   :root {
-    --background: 0 0% 0%; /* Pure Black */
-    --foreground: 0 0% 98%;
-    --card: 0 0% 3%;
-    --card-foreground: 0 0% 98%;
-    --popover: 0 0% 3%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%; /* White for high contrast */
-    --primary-foreground: 0 0% 0%;
-    --secondary: 0 0% 10%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 0 0% 10%;
-    --muted-foreground: 0 0% 40%;
-    --accent: 0 0% 15%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 15%;
-    --input: 0 0% 15%;
-    --ring: 0 0% 83.9%;
-    --radius: 0.5rem;
+    --background: 245 45% 8%; /* deep indigo */
+    --foreground: 240 30% 96%;
+    --card: 245 38% 14%;
+    --card-foreground: 240 30% 96%;
+    --popover: 245 38% 14%;
+    --popover-foreground: 240 30% 96%;
+    --primary: 330 100% 66%; /* hot pink */
+    --primary-foreground: 245 45% 8%;
+    --secondary: 245 38% 14%;
+    --secondary-foreground: 240 30% 96%;
+    --muted: 245 38% 14%;
+    --muted-foreground: 240 25% 76%;
+    --accent: 245 35% 22%;
+    --accent-foreground: 240 30% 96%;
+    --electric: 187 100% 50%; /* electric cyan */
+    --highlight: 48 100% 60%; /* warm yellow */
+    --destructive: 0 72% 38%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 245 30% 28%;
+    --input: 245 30% 28%;
+    --ring: 187 100% 50%;
+    --radius: 0.75rem;
+    --shadow-glow-pink: 0 0 24px hsl(330 100% 66% / 0.35);
+    --shadow-glow-cyan: 0 0 24px hsl(187 100% 50% / 0.3);
+    --font-display: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   }
 }
 
@@ -32,100 +39,34 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground overflow-hidden font-light tracking-wide;
-    font-family: 'Inter', sans-serif; /* Ensure modern sans-serif */
+    @apply bg-background text-foreground tracking-wide;
+    font-family: var(--font-display);
+    background-image:
+      radial-gradient(60rem 30rem at 85% -10%, hsl(330 100% 66% / 0.14), transparent),
+      radial-gradient(50rem 28rem at -10% 110%, hsl(187 100% 50% / 0.1), transparent);
+    background-attachment: fixed;
   }
 }
 
-/* Film Grain Overlay */
-.film-grain {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 50;
-  opacity: 0.05;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+/* Loading skeleton blocks (shimmer is switched off by the reduced-motion block below). */
+.skeleton {
+  border-radius: 0.5rem;
+  background: hsl(var(--accent));
+  animation: skeleton-pulse 1.6s ease-in-out infinite;
 }
 
-/* Custom Animations */
-@keyframes breathe {
-  0%, 100% {
-    opacity: 0.8;
-    transform: scale(1);
-    letter-spacing: 0.5em;
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
+}
+
+/* Reduced motion: no animation or transition anywhere (covers skeleton, spinner, pulse and framer-motion CSS transitions). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
-  50% {
-    opacity: 1;
-    transform: scale(1.02);
-    letter-spacing: 0.55em;
-  }
-}
-
-.animate-breathe {
-  animation: breathe 6s ease-in-out infinite;
-}
-
-@keyframes glitch-skew {
-  0% { transform: skew(0deg); }
-  20% { transform: skew(-2deg); }
-  40% { transform: skew(2deg); }
-  60% { transform: skew(-1deg); }
-  80% { transform: skew(1deg); }
-  100% { transform: skew(0deg); }
-}
-
-@keyframes glitch-anim-1 {
-  0% { clip-path: inset(20% 0 80% 0); transform: translate(-2px, 0); }
-  20% { clip-path: inset(60% 0 10% 0); transform: translate(2px, 0); }
-  40% { clip-path: inset(40% 0 50% 0); transform: translate(-2px, 0); }
-  60% { clip-path: inset(80% 0 5% 0); transform: translate(2px, 0); }
-  80% { clip-path: inset(10% 0 70% 0); transform: translate(-2px, 0); }
-  100% { clip-path: inset(30% 0 50% 0); transform: translate(2px, 0); }
-}
-
-@keyframes heartbeat-line {
-  0% { transform: scaleY(1); opacity: 0.5; }
-  5% { transform: scaleY(3); opacity: 1; }
-  10% { transform: scaleY(1); opacity: 0.5; }
-  15% { transform: scaleY(2); opacity: 0.8; }
-  20% { transform: scaleY(1); opacity: 0.5; }
-  100% { transform: scaleY(1); opacity: 0.5; }
-}
-
-.animate-heartbeat {
-  animation: heartbeat-line 2s ease-in-out infinite;
-}
-
-@keyframes crt-turn-on {
-  0% {
-    width: 6rem;
-    height: 1px;
-    opacity: 1;
-  }
-  30% {
-    width: 100vw;
-    height: 2px;
-    opacity: 1;
-  }
-  100% {
-    width: 100vw;
-    height: 100vh;
-    opacity: 1;
-  }
-}
-
-.animate-crt-expand {
-  animation: crt-turn-on 0.8s ease-in-out forwards;
-}
-
-/* Utility for frosted glass */
-.frosted-glass {
-  background: rgba(255, 255, 255, 0.03);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
 }

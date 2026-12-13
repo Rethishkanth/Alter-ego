@@ -3,33 +3,33 @@ import React from 'react';
 class ErrorBoundary extends React.Component {
     constructor(props) {
         super(props);
-        this.state = { hasError: false, error: null };
+        this.state = { hasError: false };
     }
 
-    static getDerivedStateFromError(error) {
-        return { hasError: true, error };
+    static getDerivedStateFromError() {
+        return { hasError: true };
     }
 
     componentDidCatch(error, errorInfo) {
-        console.error("ErrorBoundary caught an error", error, errorInfo);
+        console.error('ErrorBoundary caught an error', error, errorInfo);
     }
 
     render() {
         if (this.state.hasError) {
+            if (this.props.fallback) return this.props.fallback;
             return (
-                <div className="flex flex-col items-center justify-center w-full h-full p-4 text-center bg-neutral-900 rounded-xl border border-red-900/50">
-                    <h3 className="text-lg font-bold text-red-400 mb-2">Avatar Failed to Load</h3>
-                    <p className="text-sm text-neutral-400 max-w-xs">{this.state.error?.message || "Unknown error"}</p>
+                <div className="flex h-full w-full flex-col items-center justify-center rounded-xl border border-border p-4 text-center">
+                    <p className="text-sm">Something went wrong here. The rest of the app still works.</p>
                     <button
+                        type="button"
                         onClick={() => this.setState({ hasError: false })}
-                        className="mt-4 px-4 py-2 bg-neutral-800 hover:bg-neutral-700 rounded-md text-sm transition-colors"
+                        className="mt-4 rounded-md px-4 py-2 text-sm hover:bg-accent"
                     >
-                        Try Again
+                        Try again
                     </button>
                 </div>
             );
         }
-
         return this.props.children;
     }
 }

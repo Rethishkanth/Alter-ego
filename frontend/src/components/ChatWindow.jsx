@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Send, Mic, MicOff } from 'lucide-react';
 
 const ChatWindow = ({ messages, onSend, isRecording, toggleRecording, isLoading }) => {
