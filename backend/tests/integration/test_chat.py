@@ -105,7 +105,8 @@ async def test_llm_down_stats_uses_template(app_client, fixture_zip_bytes):
     resp = await chat(app_client, headers, "How many coding videos did I watch?")
     assert resp.status_code == 200
     assert resp.json()["generated_by"] == "template"
-    assert resp.json()["answer"] == "You watched 39 of them, about 26% of everything."
+    assert resp.json()["answer"] == (
+        "You watched 39 programming and software videos, about 26% of your 151 watches.")
 
 
 QUESTIONS = {

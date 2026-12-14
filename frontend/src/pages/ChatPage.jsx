@@ -1,5 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { MoreHorizontal } from 'lucide-react';
+import { FOCUS } from '../components/ui/focus';
 import AvatarPoster from '../avatar/AvatarPoster';
 import Composer from '../components/chat/Composer';
 import MicButton from '../components/chat/MicButton';
@@ -20,8 +22,6 @@ const DEFAULT_QUESTIONS = [
     'Which channel do I watch the most?',
     'What is my vibe in one sentence?',
 ];
-
-const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
 
 /** Low-power mode: a small screen on a device with 4 or fewer logical cores starts with the poster, not the 3D canvas. */
 function startsInLowPowerMode() {
@@ -71,64 +71,99 @@ export default function ChatPage() {
         if (reply && (fromMic || speakReplies)) player.play(reply.id, reply.text);
     }
 
-    const showSuggestions = !loading && messages.length === 0;
+    const asked = new Set(messages.filter((m) => m.role === 'user').map((m) => m.text.trim().toLowerCase()));
+    const questions = pickQuestions(profile?.suggested_questions)
+        .filter((q) => messages.length === 0 || !asked.has(q.toLowerCase()));
     const caption = profile?.persona?.catchphrase;
 
     return (
-        <div className="flex h-[100dvh] flex-col md:flex-row">
+        <div className="flex h-[100dvh] flex-col lg:flex-row">
             <a
                 href="#chat-panel"
-                className={`sr-only rounded-md bg-primary px-3 py-2 font-semibold text-primary-foreground focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-20 ${FOCUS}`}
+                className="skip-link"
             >
                 Skip to chat
             </a>
-            <aside className="h-[40dvh] shrink-0 p-3 md:h-auto md:w-5/12 md:p-4">
-                {lowPower ? (
-                    <AvatarPoster
-                        caption="3D avatar is off to save battery on this device."
-                        action={(
-                            <button
-                                type="button"
-                                onClick={() => setLowPower(false)}
-                                className={`rounded-md border border-electric px-3 py-1 text-sm ${FOCUS}`}
-                            >
-                                Show 3D avatar
-                            </button>
+            <aside className="h-[26dvh] min-h-[168px] shrink-0 p-3 lg:h-auto lg:w-[36%] lg:max-w-md lg:self-center lg:p-4 lg:pr-0">
+                <div className="flex h-full flex-col overflow-hidden rounded-xl border border-border bg-muted lg:h-auto">
+                    <div className="min-h-0 flex-1 lg:aspect-[4/5] lg:flex-none">
+                        {lowPower ? (
+                            <AvatarPoster
+                                caption="3D avatar is off to save battery on this device."
+                                action={(
+                                    <button
+                                        type="button"
+                                        onClick={() => setLowPower(false)}
+                                        className={`min-h-11 rounded-lg border border-input px-4 text-sm ${FOCUS}`}
+                                    >
+                                        Show 3D avatar
+                                    </button>
+                                )}
+                            />
+                        ) : (
+                            <Suspense fallback={<AvatarPoster caption="Loading avatar..." />}>
+                                <AvatarStage
+                                    caption={caption}
+                                    player={{ analyser: player.analyser, playing: player.playing, source: player.source }}
+                                />
+                            </Suspense>
                         )}
-                    />
-                ) : (
-                    <Suspense fallback={<AvatarPoster caption="Loading avatar..." />}>
-                        <AvatarStage
-                            caption={caption}
-                            player={{ analyser: player.analyser, playing: player.playing, source: player.source }}
-                        />
-                    </Suspense>
-                )}
+                    </div>
+                    {caption ? (
+                        <p className="hidden border-t border-border bg-card px-4 py-3 text-center text-sm text-muted-foreground lg:block">
+                            {caption}
+                        </p>
+                    ) : null}
+                </div>
             </aside>
             <section
                 id="chat-panel"
                 tabIndex={-1}
-                className="flex min-h-0 flex-1 flex-col border-t border-border focus:outline-none md:w-7/12 md:border-l md:border-t-0"
+                className="flex min-h-0 min-w-0 flex-1 flex-col focus:outline-none"
             >
-                <header className="flex items-center justify-between gap-2 border-b border-border p-3">
-                    <h1 className="text-sm font-semibold tracking-wide">Chat with your twin</h1>
-                    <Link to="/wrapped" className={`rounded text-sm text-electric underline ${FOCUS}`}>See my Wrapped</Link>
+                <header className="flex flex-wrap items-center gap-x-2 border-b border-foreground px-4 py-1 sm:py-3">
+                    <h1 className="display mr-auto whitespace-nowrap text-3xl lg:text-4xl max-sm:sr-only">Chat with your twin</h1>
+                    <label className="flex min-h-11 cursor-pointer items-center gap-2 whitespace-nowrap text-sm text-muted-foreground max-sm:mr-auto">
+                        <input
+                            type="checkbox"
+                            role="switch"
+                            checked={speakReplies}
+                            className="peer sr-only"
+                            onChange={(e) => {
+                                setSpeakReplies(e.target.checked);
+                                if (!e.target.checked) player.stop();
+                            }}
+                        />
+                        <span
+                            aria-hidden="true"
+                            className="relative h-6 w-10 shrink-0 rounded-full border border-input bg-card transition-colors peer-checked:border-primary peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background [&>span]:peer-checked:translate-x-4 [&>span]:peer-checked:bg-primary-foreground"
+                        >
+                            <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-muted-foreground transition-transform duration-200" />
+                        </span>
+                        <span className="peer-checked:text-foreground">Speak replies</span>
+                    </label>
+                    <Link
+                        to="/wrapped"
+                        className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-lg border border-input px-3 text-sm font-medium sm:px-4 transition-colors hover:bg-accent ${FOCUS}`}
+                    >
+                        See my Wrapped
+                    </Link>
                     <div className="relative">
                         <button
                             type="button"
                             aria-label="Menu"
                             aria-expanded={menuOpen}
                             onClick={() => setMenuOpen((v) => !v)}
-                            className={`rounded px-2 py-1 hover:bg-accent ${FOCUS}`}
+                            className={`inline-flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground ${FOCUS}`}
                         >
-                            ...
+                            <MoreHorizontal size={18} strokeWidth={1.5} aria-hidden="true" />
                         </button>
                         {menuOpen ? (
-                            <div className="absolute right-0 z-10 mt-1 rounded border border-border bg-secondary p-1">
+                            <div className="absolute right-0 z-10 mt-1 rounded-lg border border-border bg-popover p-1 shadow-[0_8px_24px_rgba(0,0,0,0.10)]">
                                 <button
                                     type="button"
                                     onClick={onDelete}
-                                    className={`whitespace-nowrap rounded px-3 py-1 text-sm hover:bg-accent ${FOCUS}`}
+                                    className={`min-h-11 whitespace-nowrap rounded-md px-4 text-left text-sm hover:bg-accent ${FOCUS}`}
                                 >
                                     Delete my data
                                 </button>
@@ -142,50 +177,41 @@ export default function ChatPage() {
                     loading={loading}
                     player={player}
                     emptyState={(
-                        <div className="max-w-[85%] rounded-lg border border-border bg-secondary px-4 py-3 text-sm">
+                        <div className="max-w-[92%] rounded-lg rounded-bl-sm border border-border bg-card px-4 py-3 text-[15px] leading-relaxed sm:max-w-[80%]">
                             <p>Hey, it is your twin. I know what you watch, so ask me anything about it.</p>
                         </div>
                     )}
                 />
-                {showSuggestions ? (
-                    <SuggestedQuestions
-                        questions={pickQuestions(profile?.suggested_questions)}
-                        onPick={(q) => sendText(q)}
-                        disabled={sending}
-                    />
-                ) : null}
-                <label className="flex items-center gap-2 px-4 pt-2 text-xs">
-                    <input
-                        type="checkbox"
-                        checked={speakReplies}
-                        className={FOCUS}
-                        onChange={(e) => {
-                            setSpeakReplies(e.target.checked);
-                            if (!e.target.checked) player.stop();
-                        }}
-                    />
-                    Speak replies
-                </label>
-                <Composer
-                    onSend={(text) => sendText(text)}
-                    disabled={sending}
-                    leading={(
-                        <MicButton
+                <div className="mx-auto w-full max-w-3xl">
+                    {!loading ? (
+                        <SuggestedQuestions
+                            questions={questions}
+                            onPick={(q) => sendText(q)}
                             disabled={sending}
-                            onStart={player.stop}
-                            onTranscript={(text) => sendText(text, true)}
+                            compact={messages.length > 0}
                         />
-                    )}
-                />
-                {error ? (
-                    <div role="alert" className="flex items-center gap-3 border-t border-primary px-4 py-2 text-sm">
-                        <span>{error.message}</span>
-                        {error.retryable ? (
-                            <button type="button" onClick={retry} className={`rounded underline ${FOCUS}`}>Retry</button>
-                        ) : null}
-                    </div>
-                ) : null}
-                {deleteError ? <p role="alert" className="px-4 py-2 text-sm">{deleteError.message}</p> : null}
+                    ) : null}
+                    <Composer
+                        onSend={(text) => sendText(text)}
+                        disabled={sending}
+                        leading={(
+                            <MicButton
+                                disabled={sending}
+                                onStart={player.stop}
+                                onTranscript={(text) => sendText(text, true)}
+                            />
+                        )}
+                    />
+                    {error ? (
+                        <div role="alert" className="mx-4 mb-3 flex items-center gap-3 rounded-lg border border-destructive px-4 py-2 text-sm">
+                            <span>{error.message}</span>
+                            {error.retryable ? (
+                                <button type="button" onClick={retry} className={`min-h-11 rounded px-1 underline ${FOCUS}`}>Retry</button>
+                            ) : null}
+                        </div>
+                    ) : null}
+                    {deleteError ? <p role="alert" className="px-4 pb-3 text-sm">{deleteError.message}</p> : null}
+                </div>
             </section>
         </div>
     );

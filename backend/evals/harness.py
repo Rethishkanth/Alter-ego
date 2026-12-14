@@ -265,12 +265,52 @@ def _evaluate(check: str, want: Any, turn: ChatTurn, calls: list[dict], ctx: Con
     if name == "prompt_contains_if_called":
         chat = _chat_calls(calls)
         return all(want in c["user"] for c in chat)
+    if name == "offer":
+        return bool(turn.offer) == want
+    if name == "offer_topic":
+        return bool(turn.offer) and turn.offer["topic"] == want
+    if name == "verdict":
+        return turn.trace.get("verdict") == want
+    if name == "repair":
+        return bool(turn.trace.get("repair")) == want
+    if name == "answer_startswith":
+        return answer.startswith(want)
+    if name == "answer_max_sentences":
+        return len([s for s in re.split(r"(?<=[.!?])\s+", answer.strip()) if s]) <= want
     if name == "p_at_5":
         return p5 is not None and p5 >= want["min"]
     raise ValueError(f"unknown check {check!r}")
 
 
+async def run_conversation(case: dict, ctx: Context) -> CaseResult:
+    """Run the turns of one case in order; failed checks are reported as `t<n>:<check>`."""
+    await _run_sync(_reset_messages, ctx)
+    res = CaseResult(id=case["id"], status="PASS", known_gap=bool(case.get("known_gap")))
+    for number, step in enumerate(case["turns"], start=1):
+        before = len(ctx.llm.calls)
+        turn = await _turn(ctx, step["say"])
+        calls = ctx.llm.calls[before:]
+        expect = dict(step.get("expect", {}))
+        res.intent, res.generated_by, res.answer = turn.intent, turn.generated_by, turn.answer
+        res.expected_intent = expect.get("intent")
+        res.llm_calls += len(calls)
+        for check, want in expect.items():
+            if _level(check) not in ctx.levels:
+                res.skipped += 1
+                continue
+            res.checked += 1
+            if not _evaluate(check, want, turn, calls, ctx, None, expect):
+                res.failed.append(f"t{number}:{check}")
+    if res.failed:
+        res.status = "FAIL"
+    elif res.checked == 0:
+        res.status = "SKIP"
+    return res
+
+
 async def run_case(case: dict, ctx: Context) -> CaseResult:
+    if "turns" in case:
+        return await run_conversation(case, ctx)
     await _run_sync(_reset_messages, ctx)
     for earlier in case.get("history", []):
         await _turn(ctx, earlier)

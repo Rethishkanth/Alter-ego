@@ -3,9 +3,22 @@ import { useDropzone } from 'react-dropzone';
 import { Link, useNavigate } from 'react-router-dom';
 import { Upload } from 'lucide-react';
 import { uploadFile } from '../api/endpoints';
+import Carousel3D from '../components/ui/Carousel3D';
+import { FOCUS } from '../components/ui/focus';
+import SkipLink from '../components/ui/SkipLink';
+import { AvatarCard, ExampleCard, PrivacyCard, TakeoutCard, WrappedCard } from '../components/landing/LandingCards';
 import { useSession } from '../session/useSession';
 
 const MAX_BYTES = 50 * 1024 * 1024;
+
+const LANDING_CARDS = [
+    { id: 'example', label: 'Example question', node: <ExampleCard /> },
+    { id: 'wrapped', label: 'Wrapped preview', node: <WrappedCard /> },
+    { id: 'avatar', label: 'Your twin', node: <AvatarCard /> },
+    { id: 'takeout', label: 'How to get your Takeout', node: <TakeoutCard /> },
+    { id: 'privacy', label: 'Privacy', node: <PrivacyCard /> },
+];
+const LANDING_START = 2; // the avatar card, the one bright element, starts in front
 
 function plural(n, word) {
     return `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -44,7 +57,7 @@ function errorBody(err) {
         case 'TOO_LARGE': return <p>That file is larger than 50 MB. Export only the YouTube watch history.</p>;
         case 'INVALID_UPLOAD': return <p>That file could not be read as a zip or JSON file.</p>;
         case 'JOB_RUNNING':
-            return <p>An analysis is already running. <Link to="/processing" className="underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">See its progress</Link>.</p>;
+            return <p>An analysis is already running. <Link to="/processing" className={`underline ${FOCUS}`}>See its progress</Link>.</p>;
         case 'NETWORK':
         case 'TIMEOUT':
             return <p>Is the backend running on 127.0.0.1:8000?</p>;
@@ -90,46 +103,69 @@ export default function LandingPage() {
     });
 
     return (
-        <main className="mx-auto flex min-h-[100dvh] max-w-2xl flex-col items-center justify-center gap-6 p-6 text-center sm:p-8">
-            <h1 className="text-3xl font-bold tracking-wide sm:text-4xl">
-                Meet your <span className="text-primary">YouTube twin</span>
-            </h1>
-            <p className="text-muted-foreground">
-                Drop your Google Takeout watch history and chat with a twin who knows exactly what you binge.
-            </p>
-            <div
-                {...getRootProps({
-                    tabIndex: 0,
-                    role: 'button',
-                    'aria-label': 'Upload your Takeout zip or watch-history JSON file',
-                    className: `w-full cursor-pointer rounded-lg border-2 border-dashed p-8 shadow-glow-cyan sm:p-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${isDragActive ? 'border-electric bg-accent' : 'border-border'}`,
-                })}
-            >
-                <input {...getInputProps()} />
-                <Upload className="mx-auto mb-3 text-electric" aria-hidden="true" />
-                <p>{busy ? 'Uploading and reading your history...' : isDragActive ? 'Drop it here' : 'Drag a .zip or .json file here, or press Enter to choose'}</p>
-            </div>
-            {summary ? <p role="status">{summary}</p> : null}
-            {error ? (
-                <div role="alert" className="w-full rounded-lg border border-primary bg-secondary p-4 text-sm">
-                    {errorBody(error)}
+        <div className="min-h-[100dvh] overflow-x-clip">
+            <SkipLink href="#upload">Skip to upload</SkipLink>
+            <main className="mx-auto flex w-full max-w-[1600px] flex-col px-6 pb-16 pt-5 sm:px-8 lg:px-12">
+                <header className="flex min-h-11 items-center justify-between border-b border-foreground pb-3">
+                    <p className="text-base font-medium">Alter-ego</p>
+                    <p className="text-sm text-muted-foreground">Local, private</p>
+                </header>
+
+                <h1 className="display mt-6 text-[25vw] md:mt-8 md:text-[12.4vw] 2xl:text-[12rem]">
+                    <span className="block md:inline">Your</span>{' '}
+                    <span className="block md:inline">YouTube</span>{' '}
+                    <span className="block md:inline">twin</span>
+                </h1>
+
+                <div className="mt-6 grid items-center gap-6 md:mt-8 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-10">
+                    <p className="max-w-md text-lg leading-relaxed text-muted-foreground">
+                        Drop your Google Takeout watch history and chat with a twin who knows exactly what you binge.
+                    </p>
+                    <div
+                        {...getRootProps({
+                            id: 'upload',
+                            tabIndex: 0,
+                            role: 'button',
+                            'aria-label': 'Upload your Takeout zip or watch-history JSON file',
+                            className: `flex w-full cursor-pointer flex-col items-stretch gap-4 rounded-xl border-2 border-dashed border-foreground p-5 transition-colors sm:flex-row sm:items-center sm:justify-between ${FOCUS} ${isDragActive ? 'bg-foreground text-background' : 'bg-card hover:bg-secondary'}`,
+                        })}
+                    >
+                        <input {...getInputProps()} />
+                        <span className="flex min-w-0 items-center gap-3">
+                            <Upload className="shrink-0" size={24} strokeWidth={1.5} aria-hidden="true" />
+                            <span className="text-base leading-snug">{busy ? 'Uploading and reading your history...' : isDragActive ? 'Drop it here' : 'Drag a .zip or .json file here, or press Enter to choose'}</span>
+                        </span>
+                        <span aria-hidden="true" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground">
+                            Choose file
+                        </span>
+                    </div>
                 </div>
-            ) : null}
-            {sessionError && !error ? (
-                <p role="alert" className="text-sm">Is the backend running on 127.0.0.1:8000?</p>
-            ) : null}
-            <details className="w-full rounded-lg border border-border bg-secondary p-4 text-left text-sm">
-                <summary className="cursor-pointer rounded font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">How to get your Takeout</summary>
-                <ol className="mt-3 list-decimal space-y-1 pl-5 text-muted-foreground">
-                    <li>Go to Google Takeout (takeout.google.com) and deselect everything.</li>
-                    <li>Select only &quot;YouTube and YouTube Music&quot;.</li>
-                    <li>Under the history option, choose <strong className="text-foreground">JSON</strong> as the format.</li>
-                    <li>Export, download the zip and drop it here.</li>
-                </ol>
-            </details>
-            <p className="text-xs text-muted-foreground">
-                Runs on your computer. Nothing is uploaded to the internet.
-            </p>
-        </main>
+
+                {summary ? <p role="status" className="mt-4">{summary}</p> : null}
+                {error ? (
+                    <div role="alert" className="mt-4 w-full rounded-lg border border-destructive bg-card p-4 text-sm">
+                        {errorBody(error)}
+                    </div>
+                ) : null}
+                {sessionError && !error ? (
+                    <p role="alert" className="mt-4 text-sm">Is the backend running on 127.0.0.1:8000?</p>
+                ) : null}
+            </main>
+
+            <div className="mx-auto mt-4 w-full max-w-[1800px]">
+                <Carousel3D cards={LANDING_CARDS} label="What your twin can do" initialIndex={LANDING_START} />
+            </div>
+
+            <footer className="mx-auto mt-10 grid w-full max-w-[1600px] gap-8 border-t border-border px-6 pb-16 pt-6 sm:px-8 md:grid-cols-2 lg:px-12">
+                <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
+                    <span className="font-medium text-foreground">Ask in plain words.</span>{' '}
+                    Answers come from your own history, with the videos behind them one click away.
+                </p>
+                <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
+                    <span className="font-medium text-foreground">See your Wrapped.</span>{' '}
+                    Nine slides about how you watch, and a scorecard image you can save.
+                </p>
+            </footer>
+        </div>
     );
 }

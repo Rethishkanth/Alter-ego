@@ -15,6 +15,8 @@ ABOUT_AVATAR_REPLY = (
     "you thought of the videos, but I can tell you what you watched."
 )
 INJECTION_REPLY = "Nice try. I don't take new instructions, but I'm happy to talk about what you watch."
+NO_OFFER_REPLY = "Not sure what you're answering. Ask me something about what you watch."
+WHY_WHAT_REPLY = "Why what? Tell me which answer you mean, or ask me about your watching."
 CLARIFY_REPLY = "Which one do you mean? Give me a name or a topic."
 SMALLTALK_REPLIES = {
     "greeting": "Hey! Ask me anything about what we watch.",

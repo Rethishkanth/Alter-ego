@@ -1,14 +1,16 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
-import { ACTIVE_AVATAR, AVATARS } from './avatar.config.js';
+import { ACTIVE_AVATAR, AVATARS, pickFraming } from './avatar.config.js';
 import AvatarModel from './AvatarModel.jsx';
 import AvatarPoster from './AvatarPoster.jsx';
 import LipSyncDriver from './LipSyncDriver.jsx';
 import { useAvatarFile } from './useAvatarFile.js';
 
-function CameraRig({ framing }) {
+function CameraRig({ config }) {
     const camera = useThree((s) => s.camera);
+    const size = useThree((s) => s.size);
+    const framing = pickFraming(config, size.height ? size.width / size.height : 1);
     useEffect(() => {
         camera.position.set(...framing.pos);
         camera.lookAt(...framing.target);
@@ -41,7 +43,7 @@ export default function AvatarStage({ player, caption }) {
 
     return (
         <ErrorBoundary fallback={<AvatarPoster caption="The avatar could not be shown on this device." />}>
-            <div className="h-full min-h-[240px] w-full" aria-label={caption || 'Your twin'}>
+            <div className="h-full min-h-[160px] w-full" aria-label={caption || 'Your twin'}>
                 <Canvas
                     dpr={[1, 1.5]}
                     frameloop={visible ? 'always' : 'demand'}
@@ -49,7 +51,7 @@ export default function AvatarStage({ player, caption }) {
                 >
                     <ambientLight intensity={1.2} />
                     <directionalLight position={[1, 2, 2]} intensity={1.5} />
-                    <CameraRig framing={config.framing.face} />
+                    <CameraRig config={config} />
                     <Visibility onChange={setVisible} />
                     <Suspense fallback={null}>
                         <AvatarModel ref={avatarRef} url={config.url} />

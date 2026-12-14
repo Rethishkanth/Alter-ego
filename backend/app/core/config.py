@@ -66,6 +66,7 @@ class Settings(BaseSettings):
     MIN_ITEM_SCORE: float = 0.30
     MIN_TOP1_SCORE: float = 0.40
     STRONG_TOP1: float = 0.50
+    RELEVANCE_SCORE: float = 0.55  # unfiltered neighbours without a shared word must score this high
     RELATIVE_CUTOFF: float = 0.15
     MAX_PER_CHANNEL: int = 2
     MEMORY_MESSAGES: int = 6

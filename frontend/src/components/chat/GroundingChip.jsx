@@ -14,8 +14,12 @@ export default function GroundingChip({ grounding, count = 0 }) {
     return (
         <span
             data-grounding={grounding}
-            className="inline-block rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground"
+            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
         >
+            <span
+                aria-hidden="true"
+                className={`h-1.5 w-1.5 rounded-full ${grounding === 'exact' || grounding === 'strong' ? 'bg-primary' : 'bg-muted-foreground'}`}
+            />
             {label}
         </span>
     );

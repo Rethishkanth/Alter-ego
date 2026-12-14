@@ -16,4 +16,9 @@ describe('GroundingChip', () => {
             unmount();
         }
     });
+
+    it('renders no chip for replies that make no claim about the history', () => {
+        const { container } = render(<GroundingChip grounding="n/a" count={0} />);
+        expect(container.firstChild).toBeNull();
+    });
 });

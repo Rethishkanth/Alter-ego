@@ -32,7 +32,7 @@ async def post_chat(body: ChatRequest, session_id: SessionId, db: Db, container:
     turn = await handle_turn(db, container, session_id, body.message, body.client_msg_id)
     return {"message_id": str(turn.message_id), "answer": turn.answer, "intent": turn.intent,
             "grounding": turn.grounding, "citations": turn.citations, "generated_by": turn.generated_by,
-            "tts_available": tts_available(container)}
+            "offer": turn.offer, "tts_available": tts_available(container)}
 
 
 @router.get("/messages")
@@ -41,5 +41,7 @@ def list_messages(session_id: SessionId, db: Db, limit: Annotated[int, Query(ge=
                       .order_by(Message.created_at.desc()).limit(limit)).scalars().all()
     return {"messages": [{"id": str(m.id), "role": m.role, "text": m.text, "intent": m.intent,
                           "grounding": m.grounding, "citations": m.citations or [],
-                          "generated_by": m.generated_by, "created_at": m.created_at.isoformat()}
+                          "generated_by": m.generated_by,
+                          "offer": ({"type": m.pending_offer["type"], "topic": m.pending_offer["topic"]}
+                                    if m.pending_offer else None), "created_at": m.created_at.isoformat()}
                          for m in reversed(rows)]}
