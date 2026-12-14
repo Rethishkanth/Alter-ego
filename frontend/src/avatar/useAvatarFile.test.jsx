@@ -19,4 +19,12 @@ describe('useAvatarFile', () => {
         const { result } = renderHook(() => useAvatarFile('/avatars/twin.vrm'));
         await waitFor(() => expect(result.current).toBe('present'));
     });
+
+    it('no url (procedural avatar) skips the check', () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        const { result } = renderHook(() => useAvatarFile(null));
+        expect(result.current).toBe('none');
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
 });

@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { bandEnergiesToVisemes, createLipSyncState, nextBlinkDelayMs, proceduralViseme } from './visemes.js';
+import { bandEnergiesToVisemes, createLipSyncState, proceduralViseme } from './visemes.js';
+import { createBlinkState, stepBlink } from './toon/motion.js';
 
-const BLINK_MS = 150;
 const SETTLE_FRAMES = 30; // frames after playback ends before the mouth counts as "silent" (release ramp)
 
 /**
@@ -13,7 +13,7 @@ const SETTLE_FRAMES = 30; // frames after playback ends before the mouth counts 
 export default function LipSyncDriver({ avatarRef, player }) {
     const stateRef = useRef(createLipSyncState());
     const bufferRef = useRef(null);
-    const blinkRef = useRef({ nextAt: 0, startedAt: -1 });
+    const blinkRef = useRef(createBlinkState());
     const debugRef = useRef({ lastAa: 0, maxAaDuringPlayback: 0, maxAaWhileSilent: 0 });
     const silentFramesRef = useRef(0);
     const playerRef = useRef(player);
@@ -57,21 +57,8 @@ export default function LipSyncDriver({ avatarRef, player }) {
         else if (silentFramesRef.current > SETTLE_FRAMES) debug.maxAaWhileSilent = Math.max(debug.maxAaWhileSilent, weights.aa);
         silentFramesRef.current = playing ? 0 : silentFramesRef.current + 1;
 
-        const blink = blinkRef.current;
-        const ms = t * 1000;
-        if (blink.nextAt === 0) blink.nextAt = ms + nextBlinkDelayMs();
-        if (blink.startedAt < 0 && ms >= blink.nextAt) blink.startedAt = ms;
-        if (blink.startedAt >= 0) {
-            const p = (ms - blink.startedAt) / BLINK_MS;
-            if (p >= 1) {
-                avatar.setBlink(0, 0);
-                blink.startedAt = -1;
-                blink.nextAt = ms + nextBlinkDelayMs();
-            } else {
-                const v = Math.sin(Math.PI * p);
-                avatar.setBlink(v, v);
-            }
-        }
+        const closed = stepBlink(blinkRef.current, t * 1000);
+        avatar.setBlink(closed, closed);
     });
 
     return null;

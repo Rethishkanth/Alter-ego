@@ -82,7 +82,7 @@ class Settings(BaseSettings):
     MAX_AUDIO_S: int = 30
     MAX_AUDIO_BYTES: int = 2_000_000
     TTS_ENGINE: Literal["kokoro", "piper", "null", "fake"] = "kokoro"
-    TTS_VOICE: str = "af_heart"
+    TTS_VOICE: str = "am_michael"
     TTS_SPEED: float = 1.0
     TTS_CACHE_SIZE: int = 64
     PIPER_VOICE: str = "en_US-lessac-medium"

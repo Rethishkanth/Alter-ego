@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle } from 'react';
 import { useFrame, useLoader } from '@react-three/fiber';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-import { AVATARS, ACTIVE_AVATAR } from './avatar.config.js';
+import { AVATARS } from './avatar.config.js';
 import { ARM_REST, idlePose } from './idle.js';
 
 function prefersReducedMotion() {
@@ -10,7 +10,7 @@ function prefersReducedMotion() {
         && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-const AvatarModel = forwardRef(function AvatarModel({ url, avatarId = ACTIVE_AVATAR }, ref) {
+const AvatarModel = forwardRef(function AvatarModel({ url, avatarId = 'twin' }, ref) {
     const gltf = useLoader(GLTFLoader, url, (loader) => {
         loader.register((parser) => new VRMLoaderPlugin(parser));
     });

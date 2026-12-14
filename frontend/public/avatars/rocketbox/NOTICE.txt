@@ -1,0 +1,1 @@
+female.glb and male.glb are from Microsoft Rocketbox (Copyright (c) 2020 Microsoft), MIT License, source: https://github.com/microsoft/Microsoft-Rocketbox. Full text: LICENSE-ROCKETBOX.txt.

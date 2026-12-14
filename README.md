@@ -5,7 +5,7 @@ Meet the version of you that YouTube knows. Upload your YouTube watch history (G
 ## Features
 
 - Upload a Google Takeout zip (or `watch-history.json`). The file is validated before any data is changed, then cleaned (ads, searches, duplicates and entries without a time are dropped and counted).
-- A talking 3D twin (a VRM avatar rendered with three.js) with voice: speak with the microphone (faster-whisper) and hear replies (Kokoro), with lip-sync.
+- A talking 3D twin (a Microsoft Rocketbox avatar rendered with three.js) with voice: speak with the microphone (faster-whisper) and hear replies (Kokoro), with lip-sync.
 - Grounded answers with citations: every answer carries a grounding label (`strong`, `weak`, `none` or `exact`) and links to the videos it is based on. Thumbs up/down feedback is stored.
 - A Wrapped-style scorecard with a downloadable PNG. Numbers and the archetype are computed in code; the LLM only writes the captions.
 - "Delete my data" removes your session and everything stored for it.
@@ -44,7 +44,7 @@ Questions about counts, rankings and time of day ("how many programming videos d
 | Database | PostgreSQL 17 + pgvector (Docker image `pgvector/pgvector:pg17`) |
 | Backend | FastAPI, SQLAlchemy 2, Alembic |
 | Frontend | React 18, Vite, Tailwind CSS, three.js + @pixiv/three-vrm, framer-motion |
-| Avatar | `frontend/public/avatars/twin.vrm`, the "Blob" VRM (CC0), replaceable with your own |
+| Avatar | Microsoft Rocketbox "business male 01" (`frontend/public/avatars/rocketbox/male.glb`, MIT). Fallbacks: a built-in cartoon head and the "Blob" VRM `twin.vrm` (CC0); switch with `ACTIVE_AVATAR` in `frontend/src/avatar/avatar.config.js` |
 
 ## Privacy
 
@@ -153,4 +153,4 @@ GitHub Actions (`.github/workflows/ci.yml`) runs ruff, the backend tests against
 
 ## License
 
-MIT, see `LICENSE`. Third-party models keep their own licences: Kokoro (Apache-2.0), all-MiniLM-L6-v2 (Apache-2.0), Whisper (MIT), Llama 3.2 (Llama 3.2 Community License). The bundled avatar `twin.vrm` is CC0 (see `frontend/public/avatars/LICENSE-AVATAR.txt`); a replacement avatar has its own licence. Piper (GPL-3.0) applies only if you install the optional fallback.
+MIT, see `LICENSE`. Third-party models keep their own licences: Kokoro (Apache-2.0), all-MiniLM-L6-v2 (Apache-2.0), Whisper (MIT), Llama 3.2 (Llama 3.2 Community License). The default avatar is Microsoft Rocketbox (Copyright (c) 2020 Microsoft, MIT; licence in `frontend/public/avatars/rocketbox/LICENSE-ROCKETBOX.txt`). The fallback avatar `twin.vrm` is CC0 (see `frontend/public/avatars/LICENSE-AVATAR.txt`); a replacement avatar has its own licence. Piper (GPL-3.0) applies only if you install the optional fallback.
