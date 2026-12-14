@@ -14,7 +14,7 @@ module.exports = {
   ignorePatterns: ['dist', 'node_modules'],
   rules: {
     'react/prop-types': 'off',
-    'react/no-unknown-property': ['error', { ignore: ['position', 'intensity', 'dispose', 'object'] }],
+    'react/no-unknown-property': ['error', { ignore: ['position', 'intensity', 'dispose', 'object', 'groundColor'] }],
     'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
   },
   overrides: [

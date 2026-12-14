@@ -2,12 +2,16 @@ import { useEffect, useState } from 'react';
 
 /**
  * Check whether the avatar file exists.
- * @param {string} url
- * @returns {'loading' | 'present' | 'missing'}
+ * @param {string | null} url  null means there is no file to check (procedural avatar)
+ * @returns {'loading' | 'present' | 'missing' | 'none'}
  */
 export function useAvatarFile(url) {
-    const [state, setState] = useState('loading');
+    const [state, setState] = useState(url ? 'loading' : 'none');
     useEffect(() => {
+        if (!url) {
+            setState('none');
+            return undefined;
+        }
         let cancelled = false;
         setState('loading');
         fetch(url, { method: 'HEAD' })
