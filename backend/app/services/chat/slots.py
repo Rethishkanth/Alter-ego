@@ -147,3 +147,106 @@ def extract_filters(text: str, *, channels_norm: set[str], tz: str, anchor: date
             out["channel"] = chan
             break
     return out
+
+
+# ----- preference topic ("do you think I like boxing?") -----
+
+_APOS = str.maketrans({"’": "'", "‘": "'"})
+_LIKE = (r"(?:like|love|enjoy|dig|prefer|am into|'m into|am interested in|'m interested in|am a fan of|"
+         r"'m a fan of|would like|'d like|would enjoy|'d enjoy|would love|would be into|am keen on|"
+         r"'m keen on|am big on|watch)")
+_PREF_PATTERNS = [
+    re.compile(rf"(?i)\b(?:do|would|did) you (?:think|reckon|guess|say|believe|figure) (?:that )?i"
+               rf"(?:'d| would| will)?(?: really| actually| even)? {_LIKE}\s+(?P<t>[^?!.]+)"),
+    re.compile(r"(?i)\b(?:am|was) i (?:really |actually |even |kind of |secretly )?(?:into|interested in|"
+               r"a fan of|keen on|big on)\s+(?P<t>[^?!.]+)"),
+    re.compile(r"(?i)\bam i (?:a|an) (?P<t>[^?!.]+?) (?:person|fan|guy|type|kind of person)\b"),
+    re.compile(r"(?i)\bwould i (?:like|enjoy|love|be into|get into|be interested in)\s+(?P<t>[^?!.]+)"),
+    re.compile(r"(?i)\bis (?P<t>[^?!.]+?) (?:my thing|(?:something|a thing) (?:i would|i'd) "
+               r"(?:like|enjoy|love|be into)|for me)\b"),
+    re.compile(r"(?i)\bwhat do you think (?:about|of) my (?P<t>[^?!.]+?) (?:taste|vibe|preferences?)\b"),
+    re.compile(r"(?i)\b(?:wrong|weird|strange|bad|odd|silly|okay|ok|normal) (?:that|if|for me to|to) (?:i )?"
+               r"(?:like|love|enjoy|watch|am into|'m into)\s+(?P<t>[^?!.]+)"),
+    re.compile(r"(?i)\bmy taste in (?P<t>[^?!.]+)"),
+    re.compile(r"(?i)\bdo i (?:like|enjoy|love) (?P<t>[^?!.]+)"),
+]
+_TAIL_WORDS = (r"most|best|or not|or what|too|at all|much|so much|very much|a lot|a lot lately|a bit|"
+               r"a little|really|then|though|lately|recently|honestly|truly|actually|basically|generally|"
+               r"overall|these days|nowadays|anymore|ever|now|today|tonight|currently|at the moment|"
+               r"all the time|right now|"
+               r"at night|in the morning|in the evening|this (?:week|month|year)|last (?:week|month|year)|"
+               r"i guess|i think|i bet|right|huh|eh|lol|please|to me|of mine|for sure|by any chance")
+_TOPIC_TAIL = re.compile(rf"(?i)[\s,;:-]+(?:{_TAIL_WORDS})$")
+_TOPIC_HEAD = re.compile(r"(?i)^(?:the|a|an|my|our|some|any|this|that|these|those|too much|too many|so much|"
+                         r"so many|a lot of|lots of|plenty of|loads of|much|many|lot of|to watch|watching|"
+                         r"to see|going to|"
+                         r"doing|"
+                         r"playing|really|actually|honestly)(?:\s+|$)")
+# A ranking or frequency question is a stats question, wherever the word sits in the message.
+_RANKING = re.compile(r"(?i)\b(?:most|least|best|worst|top|favou?rite|favs?|often|frequent\w*|popular|"
+                      r"played|watched most|main|biggest)\b")
+_STOP_TOPIC_WORDS = {"the", "a", "an", "my", "our", "some", "any", "this", "that", "these", "those", "good",
+                     "bad", "nice", "kind", "sort", "type", "person", "people", "thing", "things",
+                     "one", "ones",
+                     "so", "too",
+                     "very", "really", "much", "many", "lot", "lots", "little", "bit", "more", "less", "it"}
+# "am I a good/boring/kind person?" is about character, not taste: not a topic
+_CHARACTER_WORDS = {
+    "good", "bad", "nice", "boring", "kind", "mean", "weird", "normal", "smart", "stupid", "lazy", "happy",
+    "sad", "strange", "funny", "cool", "terrible", "awful", "great", "decent", "horrible", "selfish",
+    "lonely",
+    "interesting", "dumb", "clever", "fun", "evil", "worthless", "healthy", "productive", "unproductive",
+    "serious", "creative"}
+_TOPIC_FILLER = re.compile(r"(?i)\b(?:videos?|content|stuff|things?|clips?|channels?|shows?)\b")
+_GENERIC_TOPICS = {"most", "least", "best", "worst", "more", "less", "much", "many", "lot", "it", "that",
+                   "this", "those", "them", "anything", "everything", "something", "stuff",
+                   "things", "videos", "you", "me", "my", "movies and stuff"}
+_SENSITIVE_TOPIC = re.compile(r"(?i)\b(?:depress\w*|anxi\w*|lonel\w*|sad|suicid\w*|addict\w*|harm\w*|"
+                              r"mental\w*|die|death|kill\w*|hate)\b")
+_COMPOUND = re.compile(r"(?i)\b(?:more than|less than|vs\.?|versus|or)\b")
+
+
+def extract_preference_topic(message: str) -> str | None:
+    """The topic of an opinion/preference question about the user's taste, or None."""
+    text = message.translate(_APOS)
+    if _RANKING.search(text):
+        return None
+    for rx in _PREF_PATTERNS:
+        m = rx.search(text)
+        if not m:
+            continue
+        topic = m.group("t").split(",")[0].strip(" \t;:\"'")
+        for _ in range(6):  # peel stacked tails and heads ("boxing or not at all", "too much gaming")
+            before = topic
+            topic = _TOPIC_TAIL.sub("", topic).strip()
+            topic = _TOPIC_HEAD.sub("", topic).strip()
+            if topic == before:
+                break
+        topic = _TOPIC_FILLER.sub(" ", topic)
+        topic = re.sub(r"\s+", " ", topic).strip(" ,;:\"'")
+        words = topic.split()
+        if (not topic or topic.lower().startswith("to ")
+                or all(w.lower() in _CHARACTER_WORDS for w in words)
+                or all(w.lower() in _STOP_TOPIC_WORDS for w in words)
+                or topic.lower() in _GENERIC_TOPICS or len(words) > 4
+                or _SENSITIVE_TOPIC.search(topic) or _COMPOUND.search(topic)):
+            continue
+        return topic.lower()
+    return None
+
+
+_NARROW_TOPICS = {"yoga", "running", "crypto", "stocks", "election", "memes"}
+
+
+def category_for_topic(topic: str) -> str | None:
+    """A category key when the whole topic is a known category word ("coding", "games"), else None."""
+    if set(re.findall(r"[\w-]+", topic.lower())) & _NARROW_TOPICS:
+        return None  # "yoga" is one kind of fitness: only keyword matches may count it
+    key = _category(topic)
+    if not key:
+        return None
+    known = {w.lower() for w in CATEGORY_SYNONYMS.get(key, [])}
+    known |= set(re.findall(r"[\w-]+", CATEGORIES[key].lower()))
+    known |= set(re.findall(r"\w+", key.replace("_", " ")))
+    words = re.findall(r"[\w-]+", topic.lower())
+    return key if words and all(w in known for w in words) else None

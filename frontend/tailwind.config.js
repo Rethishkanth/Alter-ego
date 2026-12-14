@@ -32,23 +32,28 @@ export default {
                     DEFAULT: "hsl(var(--accent))",
                     foreground: "hsl(var(--accent-foreground))",
                 },
-                electric: "hsl(var(--electric))",
-                highlight: "hsl(var(--highlight))",
+                card: {
+                    DEFAULT: "hsl(var(--card))",
+                    foreground: "hsl(var(--card-foreground))",
+                },
+                popover: {
+                    DEFAULT: "hsl(var(--popover))",
+                    foreground: "hsl(var(--popover-foreground))",
+                },
+                signal: {
+                    DEFAULT: "hsl(var(--signal))",
+                    foreground: "hsl(var(--signal-foreground))",
+                },
+                avatar: "hsl(var(--avatar))",
             },
             borderRadius: {
                 lg: "var(--radius)",
                 md: "calc(var(--radius) - 2px)",
                 sm: "calc(var(--radius) - 4px)",
             },
-            boxShadow: {
-                "glow-pink": "var(--shadow-glow-pink)",
-                "glow-cyan": "var(--shadow-glow-cyan)",
-            },
             fontFamily: {
                 display: "var(--font-display)",
-            },
-            animation: {
-                "pulse-slow": "pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite",
+                sans: "var(--font-body)",
             },
         },
     },

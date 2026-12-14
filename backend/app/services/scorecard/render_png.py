@@ -11,6 +11,15 @@ from app.services.scorecard.captions import HIDDEN_MOODS, TEMPLATE_HEADLINE, hea
 WIDTH, HEIGHT = 1080, 1350
 FONT_DIR = BACKEND_DIR / "app" / "assets" / "fonts"
 FOOTER = "Alter-ego, made locally"
+CREDIT = "your twin"
+
+# Editorial monochrome palette. Muted/secondary greys keep >= 4.5:1 on the page colour.
+PAGE = (237, 237, 236)
+INK = (10, 10, 10)
+SECONDARY = (64, 64, 64)
+MUTED = (96, 96, 96)
+HAIR = (178, 178, 176)
+MARGIN = 72
 
 
 def sanitize_payload(scorecard: dict) -> dict:
@@ -29,6 +38,7 @@ def sanitize_payload(scorecard: dict) -> dict:
         "archetype": archetype["name"],
         "tagline": archetype["tagline"],
         "trait": trait["name"] if trait else None,
+        "events": int(metrics["events"]),
         "events_rounded": int(metrics["events"] / 10 + 0.5) * 10,
         "span_days": metrics["span_days"],
         "topics": topics,
@@ -41,27 +51,23 @@ def sanitize_payload(scorecard: dict) -> dict:
     }
 
 
-def _font(size: int, bold: bool = False) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
-    if FONT_DIR.is_dir():
-        files = sorted(FONT_DIR.glob("Inter-*.ttf"))
-        want = [f for f in files if ("Bold" in f.name) == bold] or files
-        if want:
+def _sans(size: int) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
+    """Body face: Inter if someone drops it into the fonts folder, else Pillow's built-in sans."""
+    files = sorted(FONT_DIR.glob("Inter-*.ttf")) if FONT_DIR.is_dir() else []
+    for f in files:
+        if "Bold" not in f.name:
             try:
-                return ImageFont.truetype(str(want[0]), size)
+                return ImageFont.truetype(str(f), size)
             except OSError:
-                pass
+                break
     return ImageFont.load_default(size=size)
 
 
-def _gradient() -> Image.Image:
-    top, bottom = (88, 28, 135), (234, 88, 12)
-    img = Image.new("RGB", (WIDTH, HEIGHT))
-    draw = ImageDraw.Draw(img)
-    for y in range(HEIGHT):
-        t = y / (HEIGHT - 1)
-        color = tuple(round(a + (b - a) * t) for a, b in zip(top, bottom, strict=True))
-        draw.line([(0, y), (WIDTH, y)], fill=color)
-    return img
+def _display(size: int) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
+    try:
+        return ImageFont.truetype(str(FONT_DIR / "Anton-Regular.ttf"), size)
+    except OSError:
+        return ImageFont.load_default(size=size)
 
 
 def _wrap(draw: ImageDraw.ImageDraw, text: str, font, max_w: int) -> list[str]:
@@ -79,52 +85,137 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font, max_w: int) -> list[str]:
     return lines
 
 
-def _rows(p: dict) -> list[str]:
-    rows = [f"{p['events_rounded']} videos in {p['span_days']} days"]
+def _ellipsize(draw: ImageDraw.ImageDraw, text: str, font, max_w: int) -> str:
+    if draw.textlength(text, font=font) <= max_w:
+        return text
+    while text and draw.textlength(text + "\u2026", font=font) > max_w:
+        text = text[:-1]
+    return text.rstrip() + "\u2026"
+
+
+def _wrap_limited(draw, text: str, font, max_w: int, max_lines: int) -> list[str]:
+    """Wrap to max_lines; the last visible line is cut with an ellipsis only when text would overflow."""
+    lines = _wrap(draw, text, font, max_w)
+    if len(lines) <= max_lines:
+        return [_ellipsize(draw, ln, font, max_w) for ln in lines]
+    kept = lines[:max_lines]
+    kept[-1] = _ellipsize(draw, kept[-1] + " " + " ".join(lines[max_lines:]), font, max_w)
+    return [_ellipsize(draw, ln, font, max_w) for ln in kept]
+
+
+def _fit_display(draw: ImageDraw.ImageDraw, text: str, max_w: int, max_h: int):
+    """Largest Anton size whose (up to three) wrapped lines fit the width and height budget."""
+    text = " ".join(text.upper().split()) or "ALTER-EGO"
+    for size in range(460, 39, -4):
+        font = _display(size)
+        lines = _wrap(draw, text, font, max_w)
+        if len(lines) > 3 or any(draw.textlength(ln, font=font) > max_w for ln in lines):
+            continue
+        cap = draw.textbbox((0, 0), "H", font=font, anchor="ls")[1] * -1
+        if cap + (len(lines) - 1) * round(cap * 1.12) <= max_h:
+            return font, lines, cap
+    font = _display(40)
+    cap = -draw.textbbox((0, 0), "H", font=font, anchor="ls")[1]
+    lines = [_ellipsize(draw, ln, font, max_w) for ln in _wrap(draw, text, font, max_w)[:3]]
+    return font, lines, cap
+
+
+def _plural(n: int, one: str, many: str) -> str:
+    return one if n == 1 else many
+
+
+def _stats(p: dict) -> list[tuple[str, str]]:
+    """Big figure plus its quiet label; every figure comes straight from the payload."""
+    peak = f"\npeak hour {p['peak_hour']:02d}:00" if p["peak_hour"] is not None else ""
+    span = p["span_days"]
+    return [
+        (f"{p['events']:,}",
+         f"{_plural(p['events'], 'watch', 'watches')} over {span} {_plural(span, 'day', 'days')}"),
+        (f"{p['night_pct']}%", f"of watching after 10 pm{peak}"),
+        (str(p["longest_binge"]), f"{_plural(p['longest_binge'], 'video', 'videos')} in your longest binge"),
+        (str(p["longest_streak_days"]),
+         f"{_plural(p['longest_streak_days'], 'day', 'days')} in your longest streak"),
+    ]
+
+
+def _quiet_lines(p: dict) -> list[str]:
+    out = []
     if p["topics"]:
-        rows.append("Top topics: " + ", ".join(f"{t['label']} {t['pct']}%" for t in p["topics"][:2]))
-    peak = f", peak hour {p['peak_hour']:02d}:00" if p["peak_hour"] is not None else ""
-    rows.append(f"{p['night_pct']}% of watching after 10 pm{peak}")
-    rows.append(f"Longest binge {p['longest_binge']} videos, streak {p['longest_streak_days']} days")
+        out.append("Top topics: " + ", ".join(f"{t['label']} {t['pct']}%" for t in p["topics"][:2]))
     if p["moods"]:
-        rows.append("Vibes: " + ", ".join(p["moods"]))
-    return rows[:5]
+        out.append("Vibes: " + ", ".join(p["moods"]))
+    return out
 
 
 def render_card(payload: dict) -> bytes:
-    img = _gradient()
+    img = Image.new("RGB", (WIDTH, HEIGHT), PAGE)
     draw = ImageDraw.Draw(img)
-    margin = 80
-    max_w = WIDTH - 2 * margin
-    white, soft = (255, 255, 255), (255, 237, 213)
+    max_w = WIDTH - 2 * MARGIN
+    right = WIDTH - MARGIN
 
-    draw.text((margin, 90), payload["headline"], font=_font(44), fill=soft)
-    y = 200
-    big = _font(96, bold=True)
-    for line in _wrap(draw, payload["archetype"], big, max_w):
-        draw.text((margin, y), line, font=big, fill=white)
-        y += 112
-    y += 16
-    tag = _font(46)
-    for line in _wrap(draw, payload["tagline"], tag, max_w):
-        draw.text((margin, y), line, font=tag, fill=soft)
-        y += 62
-    if payload.get("trait"):
+    # Footer (anchored to the bottom).
+    foot_rule = HEIGHT - 120
+    draw.rectangle((MARGIN, foot_rule, right, foot_rule + 2), fill=INK)
+    small = _sans(26)
+    draw.text((MARGIN, HEIGHT - 66), FOOTER, font=small, fill=MUTED, anchor="ls")
+    draw.text((right, HEIGHT - 66), CREDIT, font=small, fill=MUTED, anchor="rs")
+    # The em dash is drawn as a rule: Pillow's built-in face has no such glyph.
+    dash_x = right - round(draw.textlength(CREDIT + " ", font=small)) - 26
+    draw.rectangle((dash_x, HEIGHT - 76, dash_x + 22, HEIGHT - 75), fill=MUTED)
+
+    # Stats block (anchored above the footer): 2x2 grid of figures, then quiet lines.
+    num_font, label_font, quiet_font = _display(84), _sans(24), _sans(26)
+    quiet: list[str] = []
+    for text in _quiet_lines(payload):
+        quiet += _wrap_limited(draw, text, quiet_font, max_w, 2)
+    quiet_h = len(quiet) * 38 + (14 if quiet else 0)
+    cell_h, col_w = 176, max_w // 2
+    grid_h = 2 * cell_h
+    stats_top = foot_rule - 36 - quiet_h - grid_h
+    draw.rectangle((MARGIN, stats_top, right, stats_top + 2), fill=INK)
+    for i, (num, label) in enumerate(_stats(payload)):
+        cx = MARGIN + (i % 2) * col_w
+        cy = stats_top + (i // 2) * cell_h
+        pad = 0 if i % 2 == 0 else 28
+        if i >= 2:
+            draw.rectangle((MARGIN, cy, right, cy + 1), fill=HAIR)
+        if i % 2 == 1:
+            draw.rectangle((cx, cy + 20, cx + 1, cy + cell_h - 20), fill=HAIR)
+        tx, inner = cx + pad, col_w - pad - 20
+        draw.text((tx, cy + 104), num, font=num_font, fill=INK, anchor="ls")
+        shown = [_ellipsize(draw, ln, label_font, inner) for ln in label.split("\n")[:2]]
+        for j, ln in enumerate(shown):
+            draw.text((tx, cy + 140 + j * 28), ln, font=label_font, fill=MUTED, anchor="ls")
+    qy = stats_top + grid_h + 14
+    draw.rectangle((MARGIN, stats_top + grid_h, right, stats_top + grid_h + 1), fill=HAIR)
+    for line in quiet:
+        qy += 38
+        draw.text((MARGIN, qy - 8), line, font=quiet_font, fill=SECONDARY, anchor="ls")
+
+    # Header.
+    draw.text((MARGIN, 88), payload["headline"], font=_sans(28), fill=MUTED, anchor="ls")
+    draw.rectangle((MARGIN, 116, right, 118), fill=INK)
+
+    # Caption + trait sit directly under the archetype; reserve their height first.
+    tag_font, trait_font = _sans(38), _sans(28)
+    tag_lines = _wrap_limited(draw, payload["tagline"], tag_font, max_w, 3)
+    trait = payload.get("trait")
+    below_h = 36 + len(tag_lines) * 52 + (22 + 36 if trait else 0)
+    top, bottom = 160, stats_top - 36 - below_h
+    font, lines, cap = _fit_display(draw, payload["archetype"], max_w, max(bottom - top, 120))
+    pitch = round(cap * 1.12)
+    y = top + cap
+    for line in lines:
+        draw.text((MARGIN - 4, y), line, font=font, fill=INK, anchor="ls")
+        y += pitch
+    y += 36 - pitch + 36
+    for line in tag_lines:
+        draw.text((MARGIN, y), line, font=tag_font, fill=SECONDARY, anchor="ls")
+        y += 52
+    if trait:
         y += 10
-        draw.text((margin, y), f"Also: {payload['trait']}", font=_font(40), fill=white)
-        y += 60
-
-    y = y + 30
-    for row in _rows(payload):
-        size = 42
-        row_font = _font(size)
-        while size > 20 and draw.textlength(row, font=row_font) > max_w - 72:
-            size -= 2
-            row_font = _font(size)
-        draw.rounded_rectangle((margin, y, WIDTH - margin, y + 90), radius=28, fill=(0, 0, 0))
-        draw.text((margin + 36, y + 45), row, font=row_font, fill=white, anchor="lm")
-        y += 106
-    draw.text((margin, HEIGHT - 80), FOOTER, font=_font(36), fill=soft)
+        draw.text((MARGIN, y), _ellipsize(draw, f"Also: {trait}", trait_font, max_w),
+                  font=trait_font, fill=MUTED, anchor="ls")
 
     buf = io.BytesIO()
     img.save(buf, format="PNG")

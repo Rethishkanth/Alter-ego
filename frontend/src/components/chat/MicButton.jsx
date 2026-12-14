@@ -50,14 +50,14 @@ export default function MicButton({ onTranscript, onStart, disabled }) {
                 aria-pressed={recording}
                 disabled={busy || (disabled && !recording)}
                 onClick={toggle}
-                className={`rounded-md p-2 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${recording ? 'bg-destructive text-destructive-foreground' : 'hover:bg-accent'}`}
+                className={`inline-flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${recording ? 'bg-signal text-signal-foreground' : 'hover:bg-accent hover:text-foreground'}`}
             >
-                {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : recording ? <Square size={16} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
+                {busy ? <Loader2 size={18} strokeWidth={1.5} className="animate-spin" aria-hidden="true" /> : recording ? <Square size={18} strokeWidth={1.5} aria-hidden="true" /> : <Mic size={18} strokeWidth={1.5} aria-hidden="true" />}
             </button>
             {recording ? (
                 <>
-                    <div className="h-2 w-16 overflow-hidden rounded bg-secondary" aria-hidden="true">
-                        <div className="h-full bg-primary" style={{ width: `${Math.round(level * 100)}%` }} />
+                    <div className="h-2 w-16 overflow-hidden rounded-sm bg-muted" aria-hidden="true">
+                        <div className="h-full bg-signal" style={{ width: `${Math.round(level * 100)}%` }} />
                     </div>
                     <span className="text-xs tabular-nums" aria-label="Seconds left">{secondsLeft}s</span>
                 </>

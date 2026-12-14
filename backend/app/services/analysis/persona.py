@@ -44,6 +44,17 @@ def persona_check(card: BaseModel) -> list[str]:
     return problems
 
 
+def _calm(text: str) -> str:
+    """Exclamation marks are shouty for this product; the model ignores the prompt rule now and then."""
+    text = re.sub(r"\s*!+", ".", text.strip())
+    return re.sub(r"\.{2,}", ".", text)
+
+
+def calm_card(card: dict) -> dict:
+    return {"voice": _calm(card["voice"]), "facts": [_calm(f) for f in card["facts"]],
+            "catchphrase": _calm(card["catchphrase"]).rstrip(".")}
+
+
 def persona_examples(db: Session, session_id: uuid.UUID, overview: dict) -> list[str]:
     lines: list[str] = []
     for cat in overview.get("top_categories", []):
@@ -97,7 +108,7 @@ async def build_persona(llm: LLM, overview: dict, examples: list[str], retries: 
                                          user=build_persona_user(json.dumps(stats), examples),
                                          schema=PersonaCard, retries=retries, max_tokens=400,
                                          temperature=0.6, check=persona_check)
-        return card.model_dump(), "llm"  # type: ignore[attr-defined]
+        return calm_card(card.model_dump()), "llm"  # type: ignore[attr-defined]
     except (LLMBadOutput, LLMUnavailable) as exc:
         logger.warning("persona_fallback code=%s", exc.code)
         return template_card(overview), "template"

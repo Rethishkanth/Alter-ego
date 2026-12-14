@@ -86,3 +86,43 @@ def search_videos(db: Session, session_id: uuid.UUID, embedder: Embedder, query:
                    "watch_count": r[5], "last_watched": r[6].date().isoformat(), "suspicious": r[7],
                    "score": round(1.0 - float(r[8]), 4)} for r in rows]
     return apply_thresholds(candidates, s)
+
+
+_STOP = {"about", "tell", "what", "which", "that", "this", "with", "have", "does", "from", "your", "show",
+         "when", "were", "there", "some", "any", "the", "and", "for", "you", "are", "was", "did", "who",
+         "how"}
+
+
+def _content_stems(query: str) -> set[str]:
+    words = re.findall(r"[^\W\d_]{3,}", clean_query(query).lower())
+    stems = set()
+    for w in words:
+        if w in _STOP:
+            continue
+        stems.add(w[:-3] if w.endswith("ing") and len(w) > 5 else w[:-1] if w.endswith("s") and len(w) > 4
+                  else w)
+    return stems
+
+
+def relevance_gate(query: str, items: list[dict], s: Settings) -> list[dict]:
+    """Drop neighbours that do not answer the question: kept only with a shared content word in the
+    title, channel or topic, or a score above `s.RELEVANCE_SCORE`. Use only when the query has no filters
+    (a category, channel, date or hour filter already makes every item relevant)."""
+    stems = _content_stems(query)
+    if not stems:
+        return items
+    kept = []
+    for it in items:
+        hay = f"{it.get('title', '')} {it.get('channel') or ''}".lower()
+        # whole word or the word plus a short suffix ("art" keeps "Art" and "arts", never "Smart")
+        if it["score"] >= s.RELEVANCE_SCORE or any(re.search(rf"\b{re.escape(stem)}\w{{0,3}}\b", hay)
+                                                   for stem in stems):
+            kept.append(it)
+    return kept
+
+
+def regrade(items: list[dict], s: Settings) -> str:
+    if not items:
+        return "none"
+    best = max(i["score"] for i in items)
+    return "strong" if best >= s.STRONG_TOP1 and len(items) >= 2 else "weak"

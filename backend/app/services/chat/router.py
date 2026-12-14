@@ -4,12 +4,18 @@ from __future__ import annotations
 import re
 
 from app.services.chat.safety import CRISIS_RE
+from app.services.chat.slots import extract_preference_topic
 from app.services.ingest.cleaning import SUSPICIOUS_RE
 
 INTENTS: tuple[str, ...] = (
     "safety", "about_avatar", "smalltalk", "stats_count", "stats_top", "stats_time",
     "compare", "absence", "summary", "opinion", "search",
 )
+
+# The twelfth intent. INTENTS keeps the original eleven (tests pin them); `preference` is routed first of the
+# content intents: "do you think I like boxing?", "am I into anime?".
+PREFERENCE = "preference"
+ALL_INTENTS: tuple[str, ...] = (*INTENTS, PREFERENCE)
 
 _QUOTED = [
     re.compile(r'"[^"]*"'),
@@ -46,9 +52,15 @@ _OPINION = re.compile(r"(?i)\b(?:am i|do i seem|do you think i'?m|is it)\b.*"
                       r"(?:depress|anxious|lonely|sad|okay|\bok\b|normal|healthy|addict|obsess|wast(?:e|ing)"
                       r"|too much|bad)")
 
+# About the person rather than their watching ("am I a good person?", "should I...", "would I like to
+# learn..."): the existing safe `opinion` behaviour answers these.
+_IDENTITY = re.compile(r"(?i)\b(?:am i an? (?:\w+ ){0,3}(?:person|human|guy|girl)|"
+                       r"would i like to (?:learn|be|become|try|do|go)|should i)\b")
+
 _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("about_avatar", _ABOUT), ("stats_count", _COUNT), ("stats_top", _TOP), ("stats_time", _TIME),
     ("compare", _COMPARE), ("absence", _ABSENCE), ("summary", _SUMMARY), ("opinion", _OPINION),
+    ("opinion", _IDENTITY),
 ]
 
 
@@ -66,6 +78,8 @@ def route(message: str) -> str:
         return "about_avatar"
     if smalltalk_kind(message):
         return "smalltalk"
+    if extract_preference_topic(text):
+        return PREFERENCE
     for intent, pattern in _PATTERNS[1:]:
         if pattern.search(text):
             return intent

@@ -24,20 +24,31 @@ from app.prompts.chat import ChatAnswer, build_chat_system, build_chat_user
 from app.providers.llm_json import generate_json
 from app.repo.models import Job, Message, Profile, Video, WatchEvent
 from app.repo.models import Session as SessionRow
+from app.services.chat import preference as pref
 from app.services.chat import tools
+from app.services.chat.dialogue import (
+    classify_reply,
+    detect_repair,
+    is_bare_reply,
+    is_bare_why,
+    is_bare_yes_no,
+    previous_question,
+)
 from app.services.chat.output_guard import check_answer, filter_citations
-from app.services.chat.retrieval import search_videos
+from app.services.chat.retrieval import regrade, relevance_gate, search_videos
 from app.services.chat.rewrite import is_follow_up, rewrite
-from app.services.chat.router import is_injection_attempt, route, smalltalk_kind, top_dimension
+from app.services.chat.router import PREFERENCE, is_injection_attempt, route, smalltalk_kind, top_dimension
 from app.services.chat.safety import (
     ABOUT_AVATAR_REPLY,
     CLARIFY_REPLY,
     INJECTION_REPLY,
+    NO_OFFER_REPLY,
     SAFETY_REPLY,
     SMALLTALK_REPLIES,
+    WHY_WHAT_REPLY,
 )
-from app.services.chat.slots import Filters, extract_filters
-from app.services.chat.templates import render_template
+from app.services.chat.slots import Filters, extract_filters, extract_preference_topic
+from app.services.chat.templates import count_phrase, hour_label, render_template
 from app.taxonomy import CATEGORIES, SENSITIVE_CATEGORIES
 
 logger = logging.getLogger("app.chat")
@@ -67,6 +78,7 @@ class ChatTurn:
     citations: list[dict]
     generated_by: str
     trace: dict = field(default_factory=dict)
+    offer: dict | None = None  # {"type", "topic"} while the twin waits for a yes or no
 
 
 def clean_message(message: str) -> str:
@@ -77,10 +89,16 @@ def clean_message(message: str) -> str:
 
 # ----- database helpers (sync; called through asyncio.to_thread) -----
 
+def public_offer(raw: dict | None) -> dict | None:
+    """What the API shows of an open offer: its kind and topic, never the stored evidence."""
+    return {"type": raw["type"], "topic": raw["topic"]} if raw else None
+
+
 def _turn_from_row(row: Message) -> ChatTurn:
     return ChatTurn(message_id=row.id, answer=row.text, intent=row.intent or "search",
                     grounding=row.grounding or "none", citations=list(row.citations or []),
-                    generated_by=row.generated_by or "static", trace={"deduplicated": True})
+                    generated_by=row.generated_by or "static", trace={"deduplicated": True},
+                    offer=public_offer(row.pending_offer))
 
 
 def _find_existing(db: Session, session_id: uuid.UUID, client_msg_id: uuid.UUID) -> ChatTurn | None:
@@ -117,7 +135,9 @@ def _load_context(db: Session, session_id: uuid.UUID, memory: int) -> dict:
     rows = db.execute(select(Message).where(Message.session_id == session_id)
                       .order_by(Message.created_at.desc()).limit(memory)).scalars().all()
     history = [{"role": m.role, "text": m.text} for m in reversed(rows)]
-    return {"tz": resolve_timezone(db, sess.timezone), "overview": profile.overview,
+    latest = rows[0] if rows else None  # an offer stays open only until the next message
+    offer = latest.pending_offer if latest is not None and latest.role == "assistant" else None
+    return {"pending_offer": offer, "tz": resolve_timezone(db, sess.timezone), "overview": profile.overview,
             "persona": profile.persona_card,
             "anchor": anchor or datetime.now(timezone.utc), "channels": channels, "history": history}
 
@@ -125,7 +145,8 @@ def _load_context(db: Session, session_id: uuid.UUID, memory: int) -> dict:
 def _store(db: Session, session_id: uuid.UUID, client_msg_id: uuid.UUID, question: str, user_at: datetime,
            reply: dict) -> uuid.UUID:
     assistant_at = max(datetime.now(timezone.utc), user_at + timedelta(milliseconds=1))
-    assistant = Message(session_id=session_id, role="assistant", text=reply["answer"], intent=reply["intent"],
+    assistant = Message(id=reply.get("message_id"), session_id=session_id, role="assistant",
+                        text=reply["answer"], intent=reply["intent"], pending_offer=reply.get("offer"),
                         grounding=reply["grounding"], citations=reply["citations"],
                         generated_by=reply["generated_by"], llm_model=reply.get("llm_model"),
                         prompt_tokens=reply.get("prompt_tokens"),
@@ -185,14 +206,15 @@ def run_tools(db: Session, session_id: uuid.UUID, ctx: dict, intent: str, messag
     tz = ctx["tz"]
     overview = ctx["overview"]
     if intent == "stats_count":
-        res = tools.count_events(db, session_id, tz, filters, _topic_text(message, filters))
+        topic = _topic_text(message, filters)
+        res = tools.count_events(db, session_id, tz, filters, topic)
         examples = res.pop("examples")
         described = _describe_filters(filters, tz)
-        detail = ", ".join(f"{k}: {v}" for k, v in described.items())
-        fact = (f"{res['count']} of {res['total']} watch events ({_pct(res['share'])}%) match"
-                + (f" ({detail})" if detail else ""))
+        phrase = count_phrase(res["count"], described, topic)
+        fact = (f"The user watched {phrase}, which is {_pct(res['share'])}% of their {res['total']} "
+                "total watches")
         stats = {"count": res["count"], "total": res["total"], "share": res["share"], "filters": described,
-                 "fact": fact}
+                 "topic": topic, "phrase": phrase, "fact": fact}
         evidence = [{"video_id": e["video_id"], "title": e["title"], "channel": e["channel"]}
                     for e in examples]
         return {"stats": stats, "evidence": evidence, "grounding": "exact"}
@@ -214,7 +236,9 @@ def run_tools(db: Session, session_id: uuid.UUID, ctx: dict, intent: str, messag
                  "top_hours": [{"hour": h["bucket"], "events": h["events"]} for h in ranked[:3]],
                  "filters": _describe_filters(filters, tz)}
         night_pct = _pct(stats["night_share"])
-        stats["fact"] = (f"The busiest hour is {stats['peak_hour']}:00 and {night_pct}% of all "
+        if stats["peak_hour"] is not None:
+            stats["peak_label"] = hour_label(stats["peak_hour"])
+        stats["fact"] = (f"The busiest hour is {stats.get('peak_label', 'unknown')} and {night_pct}% of all "
                          "watching happens late at night")
         return {"stats": stats, "evidence": [], "grounding": "exact"}
     if intent == "compare":
@@ -266,8 +290,14 @@ def _citation(item: dict) -> dict:
             "score": item.get("score")}
 
 
+_NO_MATCH = re.compile(r"(?i)(couldn't find|could not find|can't find|didn't find|no direct|don't see|"
+                       r"do not see|not something|no evidence|haven't watched|not directly related|"
+                       r"might not be|nothing (?:in|about|from|that))")
+
+
 async def _answer(container: Container, ctx: dict, intent: str, effective: str, stats: dict,
-                  evidence: list[dict], template_data: dict, reply: dict, trace: dict) -> int:
+                  evidence: list[dict], template_data: dict, reply: dict, trace: dict,
+                  fixed_citations: list[dict] | None = None) -> int:
     """LLM answer with the output guard; falls back to the intent's template. Returns the LLM time in ms."""
     s = container.settings
     ids = {_evidence_id(it, i): it for i, it in enumerate(evidence)}
@@ -275,8 +305,11 @@ async def _answer(container: Container, ctx: dict, intent: str, effective: str, 
     user_prompt = build_chat_user(ctx["history"], json.dumps(stats, ensure_ascii=False, default=str),
                                   evidence, effective, intent)
 
+    # numbers inside the evidence titles ("React in 100 Seconds") are allowed in the answer too
+    guard_stats = {**stats, "_titles": [str(it.get("title", "")) for it in evidence]}
+
     def guard(obj: Any) -> list[str]:
-        return check_answer(obj.answer, intent=intent, stats=stats, evidence_ids=set(ids),
+        return check_answer(obj.answer, intent=intent, stats=guard_stats, evidence_ids=set(ids),
                             max_words=s.MAX_ANSWER_WORDS)
 
     t_llm = time.perf_counter()
@@ -292,7 +325,9 @@ async def _answer(container: Container, ctx: dict, intent: str, effective: str, 
         except Exception as err:
             raise LLMUnavailable(detail="no template for intent") from err
         reply.update(answer=answer, generated_by="template")
-        if intent == "search":
+        if fixed_citations is not None:
+            reply["citations"] = fixed_citations
+        elif intent == "search":
             reply["citations"] = [_citation(it) for it in ids.values() if not it.get("suspicious")][:3]
         return int((time.perf_counter() - t_llm) * 1000)
     kept, dropped = filter_citations(obj.cited_video_ids, set(ids))  # type: ignore[attr-defined]
@@ -300,8 +335,16 @@ async def _answer(container: Container, ctx: dict, intent: str, effective: str, 
     cited = [k for k in kept if not ids[k].get("suspicious")]
     if not cited and intent == "search":
         cited = [k for k, it in ids.items() if not it.get("suspicious")][:3]
-    reply.update(answer=obj.answer.strip(), generated_by="llm",  # type: ignore[attr-defined]
-                 citations=[_citation(ids[k]) for k in cited], llm_model=result.model,
+    answer = obj.answer.strip()  # type: ignore[attr-defined]
+    citations = [_citation(ids[k]) for k in cited]
+    if fixed_citations is not None:
+        citations = fixed_citations
+    elif intent == "search" and _NO_MATCH.search(answer):
+        # The model itself says nothing fits: showing sources or a "based on N videos" chip would mislead.
+        citations = []
+        reply["grounding"] = "none"
+        trace["citations_dropped_no_match"] = True
+    reply.update(answer=answer, generated_by="llm", citations=citations, llm_model=result.model,
                  prompt_tokens=result.prompt_tokens, completion_tokens=result.completion_tokens)
     return int((time.perf_counter() - t_llm) * 1000)
 
@@ -316,7 +359,12 @@ async def _tool_turn(db: Session, container: Container, session_id: uuid.UUID, c
                                         filters, s, ctx["tz"])
         grounding, stats, evidence = found["grounding"], {}, found["items"]
         reply["retrieval_top1"] = found["top1"]
-        kept = found["kept"]
+        if evidence and not filters:  # nothing but neighbours: they must share a word or score high
+            evidence = relevance_gate(effective, evidence, s)
+            if len(evidence) != len(found["items"]):
+                trace["relevance_dropped"] = len(found["items"]) - len(evidence)
+                grounding = regrade(evidence, s)
+        kept = len(evidence)
         trace["items"] = evidence
         template_data = {"grounding": grounding, "items": evidence, "overview": ctx["overview"]}
         for item in evidence:
@@ -333,6 +381,51 @@ async def _tool_turn(db: Session, container: Container, session_id: uuid.UUID, c
         return 0, kept
     llm_ms = await _answer(container, ctx, intent, effective, stats, evidence, template_data, reply, trace)
     return llm_ms, kept
+
+
+_ACK_DECLINE = "No worries. Ask me something else whenever."
+
+
+def _evidence_items(titles: list[dict]) -> list[dict]:
+    return [{**t, "category_label": CATEGORIES.get(t.get("category") or "other", "other")} for t in titles]
+
+
+async def _preference_turn(db: Session, container: Container, session_id: uuid.UUID, ctx: dict, topic: str,
+                           effective: str, reply: dict, trace: dict) -> int:
+    """Count the evidence in code, decide the verdict in code, let the model only phrase it."""
+    s = container.settings
+    found = await asyncio.to_thread(search_videos, db, session_id, container.embedder, topic, {}, s,
+                                    ctx["tz"])
+    reply["retrieval_top1"] = found["top1"]
+    ev = await asyncio.to_thread(pref.gather_evidence, db, session_id, topic, ctx["overview"], found["items"])
+    trace.update(tool=ev, grounding="exact", verdict=ev["verdict"], topic=topic)
+    citations: list[dict] = []  # sources come only after the user says yes or why (the explain turn)
+    reply.update(intent=PREFERENCE, grounding="exact")
+    llm_ms = await _answer(container, ctx, "preference", effective, pref.verdict_stats(ev), [], ev, reply,
+                           trace, fixed_citations=citations)
+    spoken = reply["answer"].rstrip()
+    if spoken[-1] not in ".!?":
+        spoken += "."
+    reply["answer"] = f"{spoken} {pref.OFFER_TEXT}"
+    reply["offer"] = pref.offer_payload(ev, reply["message_id"])
+    return llm_ms
+
+
+async def _explain_turn(container: Container, ctx: dict, offer: dict, reply: dict, trace: dict) -> int:
+    """The user said yes to "want to know why?": explain from the stored evidence, no new search."""
+    ev = offer["evidence"]
+    trace.update(tool=ev, grounding="exact", verdict=ev["verdict"], topic=ev["topic"], offer_accepted=True)
+    titles = ev["titles"] if ev["verdict"] != "none" else []
+    citations = [_citation({**t, "score": None}) for t in titles]
+    reply.update(intent="preference_explain", grounding="exact")
+    if ev["verdict"] == "none":
+        # What they watch instead is a plain list from the overview: the template says it best and cannot
+        # invent channels (the 3B model did), so no model call is spent here.
+        reply.update(answer=pref.explain_text(ev), generated_by="template")
+        return 0
+    return await _answer(container, ctx, "preference_explain", f"why does the twin think about {ev['topic']}",
+                         pref.explain_stats(ev), _evidence_items(titles), ev, reply, trace,
+                         fixed_citations=citations)
 
 
 async def handle_turn(db: Session, container: Container, session_id: uuid.UUID, message: str,
@@ -353,10 +446,13 @@ async def handle_turn(db: Session, container: Container, session_id: uuid.UUID, 
     reply: dict[str, Any] = {
         "intent": "search", "grounding": "none", "citations": [], "generated_by": "static",
         "llm_model": None, "prompt_tokens": None, "completion_tokens": None, "retrieval_top1": None}
+    reply["message_id"] = uuid.uuid4()
     llm_ms = kept = 0
+    ack = ""
 
-    def finish_static(answer: str, intent: str, generated_by: str = "static") -> None:
-        reply.update(answer=answer, intent=intent, generated_by=generated_by, grounding="none")
+    def finish_static(answer: str, intent: str, generated_by: str = "static",
+                      grounding: str = "none") -> None:
+        reply.update(answer=answer, intent=intent, generated_by=generated_by, grounding=grounding)
 
     raw_intent = route(question)
     if raw_intent == "safety":
@@ -366,7 +462,39 @@ async def handle_turn(db: Session, container: Container, session_id: uuid.UUID, 
     else:
         ctx = await asyncio.to_thread(_load_context, db, session_id, s.MEMORY_MESSAGES)
         effective = question
-        if raw_intent not in ("smalltalk", "about_avatar") and is_follow_up(question, ctx["history"]):
+        offer = ctx["pending_offer"]
+        repair = detect_repair(question)  # "No, that's wrong" is a complaint, not a decline
+        answer_kind = classify_reply(question) if offer and repair is None else "other"
+        if answer_kind == "accept":
+            trace["offer_reply"] = "accept"
+            llm_ms = await _explain_turn(container, ctx, offer, reply, trace)
+            effective = ""
+        elif answer_kind == "decline":
+            trace["offer_reply"] = "decline"
+            finish_static(_ACK_DECLINE, "preference_decline", grounding="n/a")
+            effective = ""
+        elif offer is None and repair is None and is_bare_why(question):
+            # nothing is open to explain, and the model must not invent a question for it
+            finish_static(WHY_WHAT_REPLY, "smalltalk", grounding="n/a")
+            effective = ""
+        elif offer is None and repair is None and is_bare_yes_no(question):
+            # A lone "yes" with no open offer: the model must not guess what it answers (it once rewrote
+            # it into the previous question).
+            finish_static(NO_OFFER_REPLY, "smalltalk", grounding="n/a")
+            effective = ""
+        elif repair is not None:
+            target = repair.restated or previous_question(ctx["history"])
+            trace["repair"] = True
+            if target is None:
+                finish_static(CLARIFY_REPLY, "search")
+                effective = ""
+            else:
+                effective = target
+                topic = extract_preference_topic(target)
+                ack = f"Fair, you asked about {topic}." if topic else "Fair, let me try that again."
+        elif (raw_intent not in ("smalltalk", "about_avatar", "opinion", PREFERENCE)
+              and not is_bare_reply(question)
+              and is_follow_up(question, ctx["history"])):
             rewritten = await rewrite(container.llm, question, ctx["history"],
                                       max_tokens=s.REWRITE_MAX_TOKENS)
             trace["llm_calls"] += 1
@@ -387,9 +515,16 @@ async def handle_turn(db: Session, container: Container, session_id: uuid.UUID, 
                 finish_static(SMALLTALK_REPLIES[smalltalk_kind(effective) or "greeting"], intent)
             elif intent == "safety":
                 finish_static(SAFETY_REPLY, "safety", "safety")
+            elif intent == PREFERENCE:
+                topic = extract_preference_topic(effective) or effective
+                llm_ms = await _preference_turn(db, container, session_id, ctx, topic, effective, reply,
+                                                trace)
             else:
                 llm_ms, kept = await _tool_turn(db, container, session_id, ctx, intent, effective, filters,
                                                 reply, trace)
+            if ack and reply.get("generated_by") in ("llm", "template"):
+                body = reply["answer"]
+                reply["answer"] = f"{ack} {body[:1].upper()}{body[1:]}"
 
     reply["latency_ms"] = int((time.perf_counter() - started) * 1000)
     try:
@@ -408,4 +543,4 @@ async def handle_turn(db: Session, container: Container, session_id: uuid.UUID, 
                 reply["completion_tokens"], llm_ms, trace["rewrite_used"], trace.get("dropped_citations", 0))
     return ChatTurn(message_id=message_id, answer=reply["answer"], intent=reply["intent"],
                     grounding=reply["grounding"], citations=reply["citations"],
-                    generated_by=reply["generated_by"], trace=trace)
+                    generated_by=reply["generated_by"], trace=trace, offer=public_offer(reply.get("offer")))

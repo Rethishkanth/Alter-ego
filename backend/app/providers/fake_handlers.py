@@ -40,6 +40,15 @@ def _fake_chat_answer(user: str) -> str:
     except json.JSONDecodeError:
         stats = {}
     evidence = _EVIDENCE.findall(_block(user, "evidence"))
+    if stats.get("mode") in ("verdict", "explain") and stats.get("verdict"):
+        from app.services.chat import preference  # lazy: keeps this module free of service imports
+
+        ev = {"topic": stats.get("topic", "that"), "verdict": stats["verdict"],
+              "videos": stats.get("videos", 0), "count": stats.get("count", 0),
+              "share_pct": stats.get("share_pct", 0), "instead": stats.get("instead", []),
+              "titles": [{"title": t} for _, t in evidence]}
+        text = (preference.verdict_text(ev) if stats["mode"] == "verdict" else preference.explain_text(ev))
+        return json.dumps({"answer": text, "cited_video_ids": []})
     number = _first_int(stats)
     if number is not None:
         answer = f"The number is {number}."

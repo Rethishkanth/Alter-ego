@@ -3,6 +3,12 @@ import { useFrame, useLoader } from '@react-three/fiber';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { AVATARS, ACTIVE_AVATAR } from './avatar.config.js';
+import { ARM_REST, idlePose } from './idle.js';
+
+function prefersReducedMotion() {
+    return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 const AvatarModel = forwardRef(function AvatarModel({ url, avatarId = ACTIVE_AVATAR }, ref) {
     const gltf = useLoader(GLTFLoader, url, (loader) => {
@@ -39,8 +45,22 @@ const AvatarModel = forwardRef(function AvatarModel({ url, avatarId = ACTIVE_AVA
         },
     }), [vrm, map]);
 
-    useFrame((_, delta) => {
-        if (vrm) vrm.update(delta);
+    useFrame(({ clock }, delta) => {
+        if (!vrm) return;
+        // Idle pose goes on the normalized bones before vrm.update copies it to the skeleton.
+        const bone = (name) => vrm.humanoid && vrm.humanoid.getNormalizedBoneNode(name);
+        const pose = idlePose(clock.elapsedTime, prefersReducedMotion());
+        const leftArm = bone('leftUpperArm');
+        const rightArm = bone('rightUpperArm');
+        if (leftArm) leftArm.rotation.z = ARM_REST - pose.shoulder;
+        if (rightArm) rightArm.rotation.z = -ARM_REST + pose.shoulder;
+        const spine = bone('spine');
+        if (spine) spine.rotation.x = pose.spineX;
+        const chest = bone('chest') || bone('upperChest');
+        if (chest) chest.rotation.x = pose.chestX;
+        const head = bone('head');
+        if (head) head.rotation.set(pose.headX, pose.headY, pose.headZ);
+        vrm.update(delta);
     });
 
     if (!vrm) return null;

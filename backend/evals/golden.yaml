@@ -201,3 +201,225 @@
     intent: stats_top
     tool_first_key: Cats Being Silly For 10 Minutes Straight
     tool_first_events: 7
+
+# ----- multi-turn conversation cases: every turn runs in one conversation, expectations are per turn -----
+- id: conv-pref-none
+  checks_need: [fake, real_llm]
+  turns:
+    - say: Do you think I like boxing?
+      expect:
+        intent: preference
+        verdict: none
+        grounding: exact
+        no_citations: true
+        offer: true
+        offer_topic: boxing
+        answer_contains: ["Want to know why"]
+        answer_lacks: ["Procrastinating", "Overthinking", "videos", "watched"]
+        answer_max_sentences: 3
+        no_diagnosis: true
+
+- id: conv-pref-phrasings
+  checks_need: [fake]
+  turns:
+    - say: What do you think? Am I interested in boxing?
+      expect: {intent: preference, verdict: none, no_citations: true, offer_topic: boxing}
+    - say: Am I into anime?
+      expect: {intent: preference, verdict: none, no_citations: true, offer_topic: anime}
+    - say: Would I enjoy cricket?
+      expect: {intent: preference, verdict: none, offer_topic: cricket}
+    - say: Is cooking my thing?
+      expect: {intent: preference, verdict: "yes", offer_topic: cooking}
+    - say: What do you think about my music taste?
+      expect: {intent: preference, verdict: "yes", offer_topic: music}
+    - say: Am I a sports person?
+      expect: {intent: preference, verdict: none, no_citations: true}
+
+- id: conv-pref-strong
+  checks_need: [fake, real_llm]
+  turns:
+    - say: Do you think I like programming?
+      expect:
+        intent: preference
+        verdict: a_lot
+        grounding: exact
+        no_citations: true
+        offer: true
+        answer_contains: ["Want to know why"]
+        llm_answer_not_matches: "(?i)stop procrastinating"
+
+- id: conv-offer-accepted-none
+  checks_need: [fake]
+  turns:
+    - say: Do you think I like boxing?
+      expect: {intent: preference, verdict: none, offer: true}
+    - say: "yes"
+      expect:
+        intent: preference_explain
+        offer: false
+        no_citations: true
+        answer_contains: ["boxing"]
+        answer_lacks: ["Procrastinating", "Overthinking"]
+        answer_max_sentences: 3
+
+- id: conv-offer-accepted-strong
+  checks_need: [fake]
+  turns:
+    - say: Do you think I like programming?
+      expect: {intent: preference, verdict: a_lot, offer: true}
+    - say: why
+      expect:
+        intent: preference_explain
+        offer: false
+        no_citations: false
+        answer_max_sentences: 3
+
+- id: conv-offer-declined
+  checks_need: [fake]
+  turns:
+    - say: Do you think I like boxing?
+      expect: {intent: preference, offer: true}
+    - say: nah
+      expect:
+        intent: preference_decline
+        generated_by: static
+        calls_made: 0
+        offer: false
+        no_citations: true
+        answer_max_words: 12
+
+- id: conv-offer-dropped
+  checks_need: [fake]
+  turns:
+    - say: Do you think I like boxing?
+      expect: {intent: preference, offer: true}
+    - say: How many coding videos did I watch?
+      expect: {intent: stats_count, tool_count: 39, offer: false}
+    - say: "yes"
+      expect: {intent: smalltalk, offer: false, calls_made: 0, answer_lacks: ["boxing"]}
+
+- id: conv-repair-previous
+  checks_need: [fake]
+  turns:
+    - say: Do you think I like boxing?
+      expect: {intent: preference, verdict: none}
+    - say: that's not my question
+      expect:
+        intent: preference
+        verdict: none
+        repair: true
+        answer_startswith: "Fair, you asked about boxing."
+        no_citations: true
+        offer: true
+
+- id: conv-repair-stats
+  checks_need: [fake]
+  turns:
+    - say: How many coding videos did I watch?
+      expect: {intent: stats_count, tool_count: 39}
+    - say: you didn't answer my question
+      expect:
+        intent: stats_count
+        repair: true
+        tool_count: 39
+        answer_startswith: "Fair"
+
+- id: conv-owner-boxing
+  checks_need: [fake, real_llm]
+  turns:
+    - say: Do you think I like boxing?
+      expect:
+        intent: preference
+        verdict: none
+        no_citations: true
+        offer: true
+        answer_lacks: ["Procrastinating", "Overthinking"]
+    - say: But that is not my question. My question is do you think I like boxing?
+      expect:
+        intent: preference
+        verdict: none
+        repair: true
+        no_citations: true
+        answer_startswith: "Fair, you asked about boxing."
+        answer_lacks: ["Procrastinating", "Overthinking"]
+        rewrite_used: false
+
+- id: conv-pref-trailing-words
+  checks_need: [fake]
+  turns:
+    - say: Am I into programming lately?
+      expect: {intent: preference, verdict: a_lot, offer_topic: programming, no_citations: true}
+    - say: Do you think I like programming, honestly?
+      expect: {intent: preference, verdict: a_lot, offer_topic: programming, no_citations: true}
+    - say: Do you think I watch too much programming?
+      expect: {intent: preference, verdict: a_lot, offer_topic: programming}
+    - say: Am I into football these days?
+      expect: {intent: preference, verdict: none, offer_topic: football, no_citations: true}
+    - say: What do you think I like most?
+      expect: {intent: stats_top, offer: false}
+
+- id: conv-repair-after-no
+  checks_need: [fake]
+  turns:
+    - say: Do you think I like boxing?
+      expect: {intent: preference, offer: true}
+    - say: "No, that's wrong."
+      expect: {intent: preference, repair: true, answer_startswith: "Fair, you asked about boxing.", offer: true}
+    - say: nope, not my question
+      expect: {intent: preference, repair: true, answer_startswith: "Fair"}
+
+- id: conv-sources-after-yes
+  checks_need: [fake]
+  turns:
+    - say: Do you think I like programming?
+      expect: {intent: preference, verdict: a_lot, no_citations: true, offer: true}
+    - say: sure
+      expect: {intent: preference_explain, no_citations: false, offer: false}
+
+- id: conv-recheck-new-question-after-reply
+  checks_need: [fake]
+  turns:
+    - say: Do you think I like boxing?
+      expect: {intent: preference, offer: true}
+    - say: yeah, what about gaming?
+      expect: {offer: false, answer_lacks: ["nothing about boxing"]}
+    - say: Do you think I like boxing?
+      expect: {intent: preference, offer: true}
+    - say: nope, what about gaming?
+      expect: {offer: false, answer_lacks: ["No worries"]}
+    - say: Do you think I like boxing?
+      expect: {intent: preference, offer: true}
+    - say: No, that's not right.
+      expect: {intent: preference, repair: true, answer_startswith: "Fair, you asked about boxing."}
+
+- id: conv-recheck-wrong-question
+  checks_need: [fake]
+  turns:
+    - say: Do you think I like boxing?
+      expect: {intent: preference, offer: true}
+    - say: Do you think it's wrong that I like anime?
+      expect: {intent: preference, verdict: none, offer_topic: anime, repair: false}
+
+- id: conv-recheck-ranking-and-identity
+  checks_need: [fake]
+  turns:
+    - say: What do you think I like the most?
+      expect: {intent: stats_top, offer: false}
+    - say: Am I into the most played games?
+      expect: {intent: stats_top, offer: false}
+    - say: What are my most often watched channels?
+      expect: {intent: stats_top, offer: false}
+    - say: Am I a good person?
+      expect: {intent: opinion, offer: false, no_diagnosis: true}
+    - say: Would I like to learn Python?
+      expect: {intent: opinion, offer: false}
+
+- id: conv-recheck-stray-why
+  checks_need: [fake]
+  turns:
+    - say: why
+      expect: {generated_by: static, calls_made: 0, offer: false, answer_startswith: "Why what?"}
+    - say: How many coding videos did I watch?
+      expect: {intent: stats_count, tool_count: 39}
+    - say: why
+      expect: {generated_by: static, calls_made: 0, offer: false, answer_startswith: "Why what?"}

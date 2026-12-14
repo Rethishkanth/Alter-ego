@@ -2,35 +2,46 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Entertainment theme: one dark theme, deep indigo with hot pink and electric cyan accents.
-   Colours are "H S% L%" triples used as hsl(var(--name)). System fonts only (no remote assets). */
+/* Editorial light theme: a grey page, near-black ink and grey steps. No hue anywhere in the chrome.
+   The avatar carries the only colour; one signal red-orange marks live states (recording, thinking, errors).
+   Colours are "H S% L%" triples used as hsl(var(--name)). Fonts are self-hosted (Anton) or system. */
+@font-face {
+  font-family: "Anton";
+  src: url("/fonts/Anton-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 @layer base {
   :root {
-    --background: 245 45% 8%; /* deep indigo */
-    --foreground: 240 30% 96%;
-    --card: 245 38% 14%;
-    --card-foreground: 240 30% 96%;
-    --popover: 245 38% 14%;
-    --popover-foreground: 240 30% 96%;
-    --primary: 330 100% 66%; /* hot pink */
-    --primary-foreground: 245 45% 8%;
-    --secondary: 245 38% 14%;
-    --secondary-foreground: 240 30% 96%;
-    --muted: 245 38% 14%;
-    --muted-foreground: 240 25% 76%;
-    --accent: 245 35% 22%;
-    --accent-foreground: 240 30% 96%;
-    --electric: 187 100% 50%; /* electric cyan */
-    --highlight: 48 100% 60%; /* warm yellow */
-    --destructive: 0 72% 38%;
+    --background: 0 0% 93%; /* #EDEDED page */
+    --foreground: 0 0% 4%; /* #0A0A0A ink */
+    --card: 0 0% 100%; /* paper */
+    --card-foreground: 0 0% 4%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 4%;
+    --primary: 0 0% 4%; /* black buttons */
+    --primary-foreground: 0 0% 96%; /* off-white text on black */
+    --secondary: 0 0% 97%; /* light grey surface */
+    --secondary-foreground: 0 0% 4%;
+    --muted: 0 0% 86%; /* tracks and quiet fills */
+    --muted-foreground: 0 0% 32%; /* #525252: 6.9:1 on the page, 8.3:1 on paper */
+    --accent: 0 0% 88%; /* hover and active step */
+    --accent-foreground: 0 0% 4%;
+    --signal: 12 86% 41%; /* #C2330F: live states only, 4.7:1 on the page */
+    --signal-foreground: 0 0% 100%;
+    --destructive: 12 86% 41%;
     --destructive-foreground: 0 0% 100%;
-    --border: 245 30% 28%;
-    --input: 245 30% 28%;
-    --ring: 187 100% 50%;
-    --radius: 0.75rem;
-    --shadow-glow-pink: 0 0 24px hsl(330 100% 66% / 0.35);
-    --shadow-glow-cyan: 0 0 24px hsl(187 100% 50% / 0.3);
-    --font-display: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --border: 0 0% 80%; /* hairline */
+    --input: 0 0% 42%; /* control outline, 3:1 or better */
+    --ring: 0 0% 4%;
+    --avatar: 217 82% 52%; /* the one bright element: the avatar's own colour (poster stand-in) */
+    --radius: 0.5rem;
+    color-scheme: light;
+    --font-display: "Anton", Impact, "Haettenschweiler", "Arial Narrow Bold", sans-serif;
+    --font-body: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 
@@ -39,28 +50,41 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground tracking-wide;
-    font-family: var(--font-display);
-    background-image:
-      radial-gradient(60rem 30rem at 85% -10%, hsl(330 100% 66% / 0.14), transparent),
-      radial-gradient(50rem 28rem at -10% 110%, hsl(187 100% 50% / 0.1), transparent);
-    background-attachment: fixed;
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-body);
   }
 }
 
-/* Loading skeleton blocks (shimmer is switched off by the reduced-motion block below). */
+@layer components {
+  /* The display face: uppercase, tight, one weight (Anton has no bold, so synthesis is off). */
+  .display {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-synthesis: none;
+    text-transform: uppercase;
+    line-height: 0.9;
+    letter-spacing: -0.005em;
+  }
+
+  /* Skip link: hidden until focused. */
+  .skip-link {
+    @apply absolute left-2 top-2 z-50 -translate-y-24 rounded bg-primary px-4 py-3 text-sm font-medium text-primary-foreground focus:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+  }
+}
+
+/* Loading skeleton blocks (the pulse is switched off by the reduced-motion block below). */
 .skeleton {
-  border-radius: 0.5rem;
-  background: hsl(var(--accent));
+  border-radius: 0.25rem;
+  background: hsl(var(--muted));
   animation: skeleton-pulse 1.6s ease-in-out infinite;
 }
 
 @keyframes skeleton-pulse {
-  0%, 100% { opacity: 0.45; }
-  50% { opacity: 0.9; }
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
 }
 
-/* Reduced motion: no animation or transition anywhere (covers skeleton, spinner, pulse and framer-motion CSS transitions). */
+/* Reduced motion: no animation or transition anywhere (covers skeleton, spinner, carousel and framer-motion CSS transitions). */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -3,7 +3,7 @@ import pytest
 from app.services.chat.router import INTENTS, is_injection_attempt, route, strip_quoted, top_dimension
 from evals.harness import load_cases
 
-CASES = [c for c in load_cases() if not c.get("history")]
+CASES = [c for c in load_cases() if not c.get("history") and "turns" not in c]
 
 
 def test_eleven_intents_exist():

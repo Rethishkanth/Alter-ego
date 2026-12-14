@@ -167,6 +167,8 @@ class Message(Base):
     completion_tokens: Mapped[int | None] = mapped_column(Integer)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     retrieval_top1: Mapped[float | None] = mapped_column(Float)
+    # The twin's open offer ("want to know why?"): only the latest message counts; cascades with the session.
+    pending_offer: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = _now_col()
 
 
